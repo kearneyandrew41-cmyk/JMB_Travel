@@ -52,11 +52,13 @@ export function style(night, opt = {}) {
   });
   // --- the app's own layers sit here: route, stops, next turn
   const none = { type: 'FeatureCollection', features: [] }, own = {};
-  for (const s of ['stops', 'signs', 'turn', 'draft', 'draftpts', 'guide', 'network', 'done', 'ahead', 'arrows']) own[s] = { type: 'geojson', data: none };
+  for (const s of ['depot', 'stops', 'signs', 'turn', 'draft', 'draftpts', 'guide', 'network', 'done', 'ahead', 'arrows']) own[s] = { type: 'geojson', data: none };
   own.route = { type: 'geojson', data: none, lineMetrics: true, tolerance: 0.15 };
   const o = (id, type, source, extra) => L.push({ id, type, source, ...extra });
   const rw = k => w(9, 3.4 * k, 12, 5.4 * k, 14, 9 * k, 16, 16 * k, 18, 32 * k, 20, 56 * k);
   o('network-line', 'line', 'network', { layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.route, 'line-width': w(9, 1.6, 13, 3.4, 17, 8), 'line-opacity': 0.5 } });
+  o('depot-fill', 'fill', 'depot', { minzoom: 11, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#32b44a', 'fill-opacity': night ? .3 : .28 } });
+  o('depot-edge', 'line', 'depot', { minzoom: 11, filter: ['==', ['geometry-type'], 'Polygon'], layout: { 'line-join': 'round' }, paint: { 'line-color': night ? '#6fe085' : '#14692b', 'line-opacity': .75, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 17, 3] } });
   o('route-edge', 'line', 'route', { layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.casing, 'line-width': rw(1.42) } });
   o('route-line', 'line', 'route', { layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.route, 'line-width': rw(1) } });
   o('done-line', 'line', 'done', { layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.done, 'line-width': rw(1.02) } });
@@ -88,6 +90,8 @@ export function style(night, opt = {}) {
     add('suburb', 'symbol', 'place', { minzoom: 11, maxzoom: 16, filter: isC('suburb', 'quarter', 'neighbourhood', 'hamlet', 'village'), layout: { ...l, 'text-field': name, 'text-max-width': 8, 'text-padding': 8 }, paint: p }); }
   { const [l, p] = txt(['interpolate', ['linear'], ['zoom'], 8, ['match', ['get', 'class'], 'city', 16 * big, 11.5 * big], 13, ['match', ['get', 'class'], 'city', 24 * big, 18 * big]], true, c.place, 2);
     add('town-name', 'symbol', 'place', { minzoom: 7, maxzoom: 15, filter: isC('city', 'town'), layout: { ...l, 'text-field': name, 'text-max-width': 8, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 9], 'text-padding': 6 }, paint: p }); }
+  { const [l, p] = txt(['interpolate', ['linear'], ['zoom'], 11, 12 * big, 16, 16 * big], true, night ? '#a5f0b3' : '#0d4f1f', 2.2);
+    o('depot-pin', 'symbol', 'depot', { minzoom: 8.5, filter: ['==', ['geometry-type'], 'Point'], layout: { ...l, 'icon-image': 'depot', 'icon-size': ['interpolate', ['linear'], ['zoom'], 8.5, .42, 12, .62, 16, 1], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'text-field': ['step', ['zoom'], '', 11.5, ['get', 'n']], 'text-anchor': 'top', 'text-offset': [0, 1.45], 'text-max-width': 9, 'text-optional': true }, paint: p }); }
   o('signs', 'symbol', 'signs', { minzoom: 10, layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['get', 'hot'], 0.55, 0.3], 13, ['case', ['get', 'hot'], 0.8, 0.5], 16, ['case', ['get', 'hot'], 1.15, 0.85], 18, ['case', ['get', 'hot'], 1.4, 1.1]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': 'center', 'symbol-sort-key': ['case', ['get', 'hot'], 2, 1] } });
   return { version: 8, glyphs: 'jmb://font/{fontstack}/{range}.pbf', sources: { base: { type: 'vector', tiles: ['jmb://tile/{z}/{x}/{y}'], minzoom: 6, maxzoom: 14, attribution: opt.credit || '' }, ...own }, layers: L, transition: { duration: 0 } };
 }
@@ -97,6 +101,11 @@ export function picture(id, night) {
   const c = palette(night), cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true });
   if (id === 'chevron') { cv.width = cv.height = 48; x.strokeStyle = c.arrow; x.lineWidth = 7; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(16, 10); x.lineTo(32, 24); x.lineTo(16, 38); x.stroke(); return { img: x.getImageData(0, 0, 48, 48), opt: { pixelRatio: 2 } }; }
   if (id === 'turnhead') { cv.width = cv.height = 96; x.fillStyle = c.turn; x.strokeStyle = c.turnEdge; x.lineWidth = 7; x.lineJoin = 'round'; x.beginPath(); x.moveTo(48, 10); x.lineTo(84, 62); x.lineTo(12, 62); x.closePath(); x.stroke(); x.fill(); return { img: x.getImageData(0, 0, 96, 96), opt: { pixelRatio: 2 } }; }
+  if (id === 'depot') { // a bus in a green badge
+    cv.width = cv.height = 88; const rr = (a, b, w, k, r) => { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + k, r); x.arcTo(a + w, b + k, a, b + k, r); x.arcTo(a, b + k, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); };
+    rr(4, 4, 80, 80, 20); x.fillStyle = '#14692b'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke(); x.fillStyle = '#fff'; rr(23, 18, 42, 46, 8); x.fill(); x.fillRect(27, 60, 9, 11); x.fillRect(52, 60, 9, 11); x.fillStyle = '#14692b'; rr(28, 24, 32, 19, 3); x.fill(); for (const q of [32, 56]) { x.beginPath(); x.arc(q, 53, 3.6, 0, 7); x.fill(); }
+    return { img: x.getImageData(0, 0, 88, 88), opt: { pixelRatio: 2 } };
+  }
   if (id.startsWith('sh-')) { // road number plates that stretch to fit
     const f = { 'sh-m': [c.shieldMw, '#ffffff'], 'sh-a': ['#0b6b3a', '#ffffff'], 'sh-b': ['#ffffff', '#4a4a4a'] }[id]; cv.width = cv.height = 40; const r = 9, b = 3;
     x.beginPath(); x.moveTo(b + r, b); x.arcTo(40 - b, b, 40 - b, 40 - b, r); x.arcTo(40 - b, 40 - b, b, 40 - b, r); x.arcTo(b, 40 - b, b, b, r); x.arcTo(b, b, 40 - b, b, r); x.closePath(); x.fillStyle = f[0]; x.fill(); x.strokeStyle = f[1]; x.lineWidth = 2.5; x.stroke();

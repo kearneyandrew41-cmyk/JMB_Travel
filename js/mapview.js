@@ -48,6 +48,9 @@ export const isNight = () => night;
 export const lineFc = (pts, props = {}) => ({ type: 'FeatureCollection', features: pts && pts.length > 1 ? [{ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: pts } }] : [] });
 export function stopsFc(run, next = -1) { const n = run.stops.length; return { type: 'FeatureCollection', features: run.stops.map(s => ({ type: 'Feature', properties: { n: s.n, i: s.i, next: s.i === next, end: s.i === 0 || s.i === n - 1 }, geometry: { type: 'Point', coordinates: run.line.at(s.s) } })) }; }
 export function signsFc(list, bus) { return { type: 'FeatureCollection', features: list.map((h, i) => { const l = h.t === 'n' ? 'ok' : check(h, bus), hot = l === 'no' || h.t === 'n'; return { type: 'Feature', properties: { icon: iconId(h, l), hot, i }, geometry: { type: 'Point', coordinates: h.p } }; }) }; }
+// where the buses live: a badge, and the yard in see-through green. It stays on whatever the screen is showing.
+let yards = null; const mid = y => { const l = new Line(y.concat([y[0]])).bounds(); return [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2]; };
+export function depots(list) { list = list || []; if (list === yards) return; yards = list; setData('depot', { type: 'FeatureCollection', features: list.flatMap(d => { const y = d.yard && d.yard.length > 2 ? d.yard : null; return [...(y ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [y.concat([y[0]])] } }] : []), { type: 'Feature', properties: { n: d.n }, geometry: { type: 'Point', coordinates: y ? mid(y) : d.p } }]; }) }); }
 // how much of the map is hidden behind panels, so the middle of the map is the middle of what you can see
 export function room(p) { if (map) map.setPadding({ top: 0, bottom: 0, left: 0, right: 0, ...(p || {}) }); }
 export function fit(b, pad, o = {}) { if (!map) return; map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad, maxZoom: 16, duration: 700, pitch: 0, bearing: 0, ...o }); }

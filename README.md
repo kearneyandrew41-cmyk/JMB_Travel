@@ -14,7 +14,7 @@ Easiest on a computer.
 
 ## Load the routes (once, then whenever timetables change)
 
-1. Open the app on your own phone or computer. Go to **More**, then **Office sign-in**. A new device asks once for the office key from GitHub, then you choose a PIN for that device.
+1. Open the app on your own phone or computer. Go to **More**, then **Admin**. A new device asks once for the office key from GitHub, then you choose a PIN for that device.
 2. Press **Load all routes** and leave the screen open for a few minutes. It fetches every JMB journey for the next four weeks, sorts them into directions and versions, puts them on the roads, and adds height, width and weight limits.
 3. Look a few routes over. Fix anything odd with **Line and stops**.
 4. Press **Send to drivers**. The first time it asks for a key and tells you how to make one.
@@ -110,3 +110,5 @@ The loader is `js/sync.js`, timetable reading is `js/timetable.js`, the satnav i
 - **Diversions** (Admin, Diversions): draw one once, give it a first and last day, and it covers every version of the route. The app offers to divert other routes on the same road.
 - **Dead runs**: on the front page, from the depot or wherever the bus is to any start point or stop. Roads are checked against the height, width and weight of the bus. Admin, Dead runs sets the depot and works out the usual ones so they need no internet.
 - **Voice**: on by default. The speaker button on the driving screen, or More, Voice, turns it off.
+- **Admin lock**: Admin opens only on a device that holds the office's GitHub key, and then asks for its PIN. It locks itself after five minutes away.
+- **Depot**: Admin, Dead runs, the depot, then Gate and yard on the map. The yard is the green area drivers see.

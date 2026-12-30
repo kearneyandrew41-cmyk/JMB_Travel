@@ -42,7 +42,7 @@ export const stage = (r, t) => r.to && r.to < t ? 'gone' : r.from && r.from > t 
 // every journey in this direction on this date, in time order
 export function journeys(ds, dir, date, r = null) {
   const out = []; if (r && stage(r, iso(date)) !== 'on') return out;
-  for (const v of versionsOn(dir, date)) for (const t of v.trips || []) if (runsOn(ds, t, date)) { const dv = activeDiversion(dir, v, date), use = dv || v, own = v.prof && v.prof[Math.min(t[1], v.prof.length - 1)], prof = dv && own ? onDiversion(v, dv, own) : own; out.push({ start: t[0], end: prof ? t[0] + prof[prof.length - 1] : null, v: use, base: v, prof, t }); }
+  for (const v of versionsOn(dir, date)) for (const t of v.trips || []) if (runsOn(ds, t, date)) { const dv = activeDiversion(dir, v, date), use = dv || v, own = v.prof && v.prof[Math.min(t[1], v.prof.length - 1)], prof = dv && own ? onDiversion(v, dv, own) : own; out.push({ start: t[0], end: prof ? t[0] + prof[prof.length - 1] : null, v: use, base: v, prof, own, t }); }
   return out.sort((a, b) => a.start - b.start || (b.v.stops || []).length - (a.v.stops || []).length);
 }
 export const ready = r => r.dirs.some(d => d.vars.some(v => v.line));
@@ -97,7 +97,13 @@ export function bend(v, p) {
   return { line, len: Math.round(n.len), stops, man: [...own.filter(m => m[0] < a.s - 15), ...mid, ...own.filter(m => m[0] > b.s + 15).map(m => [Math.round(m[0] + add), ...m.slice(1)])], a: Math.round(a.s), b: Math.round(a.s + way.len), missed };
 }
 export function applyDivs(ds, today = iso(new Date())) {
-  strip(ds); let n = 0; for (const p of ds.divs || []) { if (p.to && p.to < today) continue; for (const r of ds.routes) if (p.nums.includes(r.num)) for (const d of r.dirs) for (const v of d.vars.slice()) { const x = bend(v, p); if (!x) continue; d.vars.push({ id: `${v.id}~${p.id}`, auto: p.id, name: 'Diversion: ' + v.name, note: '', prof: [], trips: [], line: x.line, len: x.len, stops: x.stops, man: x.man, div: { of: v.id, from: p.from, to: p.to || '', why: p.why || '', a: x.a, b: x.b } }); n++; } } return n;
+  strip(ds); let n = 0; for (const p of ds.divs || []) { if (p.to && p.to < today) continue; for (const r of ds.routes) if (p.nums.includes(r.num)) for (const d of r.dirs) for (const v of d.vars.slice()) { const x = bend(v, p); if (!x) continue; d.vars.push({ id: `${v.id}~${p.id}`, auto: p.id, name: 'Diversion: ' + v.name, note: '', prof: [], trips: [], line: x.line, len: x.len, stops: x.stops, man: x.man, div: { of: v.id, from: p.from, to: p.to || '', why: p.why || '', ...(p.note ? { note: p.note } : {}), a: x.a, b: x.b } }); n++; } } return n;
+}
+// what the front page shows: diversions in place today, then the ones coming up
+export function board(ds, today = iso(new Date()), ahead = 30) {
+  const last = iso(new Date(day0(today).getTime() + ahead * 864e5)), out = [], gone = (d, v) => { const o = d.vars.find(x => x.id === v.div.of), have = new Set((v.stops || []).map(s => s[4] || s[0])); return o ? (o.stops || []).filter(s => !have.has(s[4] || s[0])).map(s => s[0]) : []; };
+  for (const p of ds.divs || []) { if ((p.to && p.to < today) || p.from > last) continue; const where = []; for (const r of ds.routes) if (!r.hidden) for (const d of r.dirs) { const vs = d.vars.filter(v => v.auto === p.id); if (vs.length) where.push({ num: r.num, dir: d.id, to: d.to, missed: [...new Set(vs.flatMap(v => gone(d, v)))] }); } out.push({ id: p.id, nums: p.nums, from: p.from, to: p.to || '', why: p.why || '', note: p.note || '', now: p.from <= today, where }); }
+  return out.sort((a, b) => b.now - a.now || (a.now ? (a.to || '9') < (b.to || '9') : a.from < b.from) * -2 + 1);
 }
 // what is different between a normal line and one drawn over it: the new roads, and how much of the old line they replace
 export function changed(base, line) {
@@ -109,7 +115,7 @@ export function adopt(ds, pub) {
   let n = adoptLines(ds, pub); const have = ds.divs = ds.divs || [], got = ds.got = ds.got || [];
   for (const p of pub.divs || []) { if (!p.fix || got.includes(p.id + p.fix)) continue; got.push(p.id + p.fix); const i = have.findIndex(x => x.id === p.id); if (i < 0) have.push(p); else have[i] = p; n++; }
   for (const x of pub.notices || []) { if (!x.fix || got.includes(x.id + x.fix)) continue; got.push(x.id + x.fix); ds.notices = (ds.notices || []).filter(q => q.id !== x.id).concat(x); n++; }
-  if (pub.settings && pub.settings.depots && !(ds.settings && ds.settings.depots)) { ds.settings = { ...ds.settings, depots: pub.settings.depots }; n++; }
+  if (pub.settings && pub.settings.depots && (pub.settings.fix ? !got.includes('depots' + pub.settings.fix) : !(ds.settings && ds.settings.depots))) { if (pub.settings.fix) got.push('depots' + pub.settings.fix); ds.settings = { ...ds.settings, depots: pub.settings.depots }; n++; }
   if (!have.length) delete ds.divs; if (!got.length) delete ds.got; applyDivs(ds); return n;
 }
 function adoptLines(ds, pub) {
