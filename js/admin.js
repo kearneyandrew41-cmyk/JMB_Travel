@@ -15,7 +15,7 @@ import { poster } from './poster.js';
 
 const panel = $('#panel'), bumper = $('#bumper'); let open = false;
 const clone = o => JSON.parse(JSON.stringify(o)), pad = (...k) => h('div', { class: 'pad' }, ...k), sec = (t, ...k) => h('section', { class: 'pad' }, h('h2', {}, t), ...k);
-export async function change(fn) { fn(app.ds); app.draft = true; await B.saveDraft(app.ds); }
+export async function change(fn) { fn(app.ds); delete app.ds.hand; app.draft = true; await B.saveDraft(app.ds); }
 const hash = async t => { const s = 'jmb-driver:' + t; try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch { let x = 5381; for (const c of s) x = (x * 33 ^ c.charCodeAt(0)) >>> 0; return 'x' + x; } };
 export const need = () => { if (open) return false; go('admin', {}, true); return true; };
 
@@ -137,13 +137,22 @@ async function connect(n, strict) { // the repository is public, so being able t
 async function api(c, path, o = {}) { let r; try { r = await fetch(`https://api.github.com/repos/${c.repo}${path ? '/' + path : ''}`, { ...o, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${c.key}`, 'X-GitHub-Api-Version': '2022-11-28' } }); } catch { throw new Error('No internet. Try again when you have a signal.'); } if (r.status === 401) throw new Error('GitHub did not accept the key. It may have run out. Make a new one.'); if (r.status === 403) throw new Error('The key is not allowed to do that. It needs Contents: Read and write.'); if (r.status === 404) throw new Error('GitHub could not find that repository, or the key does not cover it.'); if (r.status === 409 || r.status === 422) throw Object.assign(new Error('Someone else sent changes at the same moment. Try again.'), { clash: true }); if (!r.ok) throw new Error(`GitHub had a problem (${r.status}). Try again in a minute.`); return r.json(); }
 const b64 = t => { const u = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
 export async function send() {
-  if (PREVIEW) return sheet('Not in the preview', h('p', {}, 'On its own web address, this puts your changes on every driver\'s phone by itself.')); const c = gh(); if (!c.key || !c.repo) return connection(send); const close = sheet('Sending to drivers', h('p', {}, 'One moment'));
+  if (PREVIEW) return sheet('Not in the preview', h('p', {}, 'On its own web address, this puts your changes on every driver\'s phone by itself.')); const c = gh(); if (!c.key || !c.repo) return handOver(); const close = sheet('Sending to drivers', h('p', {}, 'One moment'));
   try {
     let v = app.ds.version || 0; try { const r = await fetch(new URL('../data/jmb-data.json', import.meta.url) + '?t=' + Date.now(), { cache: 'no-store' }); v = Math.max(v, (await r.json()).version || 0); } catch { } const out = { ...app.ds, version: v + 1, published: new Date().toISOString() }; delete out.local; const body = JSON.stringify(out);
     const who = { name: 'JMB Driver', email: `${c.repo.split('/')[0]}@users.noreply.github.com` }; // the repository is public, so the owner's own email stays out of its history
     for (let n = 0; ; n++) { const cur = await api(c, `contents/${c.path}?ref=${c.branch}`); try { await api(c, `contents/${c.path}`, { method: 'PUT', body: JSON.stringify({ message: `Route book ${out.version}`, content: b64(body), sha: cur.sha, branch: c.branch, author: who, committer: who }) }); break; } catch (e) { if (!e.clash || n > 1) throw e; } }
     app.ds = out; app.draft = false; await B.saveBook(out); await B.dropDraft(); close(); render(); sheet('Sent', h('p', {}, 'Allow a couple of minutes. Each driver gets it next time they open the app with internet.'));
   } catch (e) { close(); sheet('Not sent', [h('p', {}, e.message), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => connection(send) }, 'Check the connection'), h('button', { class: 'btn', onclick: backup }, 'Save a copy instead'))]); }
+}
+// No key on this device: the easy way is to hand the file over in the Claude chat and have it put live from there.
+function handOver() {
+  const close = sheet('Send to drivers', [h('ol', { class: 'how' }, h('li', {}, 'Tap Share the routes.'), h('li', {}, 'Pick Claude, or Save to Files and attach it in your chat with Claude.'), h('li', {}, 'Say "put this live". Every driver then gets it by itself.')), h('div', { class: 'row' }, h('button', { class: 'btn main', onclick: handFile }, icon('send', 22), 'Share the routes')), h('p', { class: 'hint' }, 'Or set up one-tap sending with a GitHub key. You only do that once.'), h('button', { class: 'btn', onclick: () => { close(); connection(send); } }, icon('lock', 20), 'Set up one-tap sending')]);
+}
+async function handFile() {
+  const name = `JMB-routes-${B.iso(new Date())}`; app.ds.hand = app.ds.hand || Math.random().toString(36).slice(2, 10); if (app.draft) B.saveDraft(app.ds); const t = JSON.stringify(app.ds); // the mark lets this phone know its own copy when it comes back live
+  for (const [ext, type] of [['json', 'application/json'], ['txt', 'text/plain']]) { let f; try { f = new File([t], `${name}.${ext}`, { type }); if (!navigator.canShare || !navigator.canShare({ files: [f] })) continue; } catch { continue; } try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  download(name + '.json', t); toast('Saved to your downloads.');
 }
 function share() {
   if (PREVIEW) return sheet('Not in the preview', h('p', {}, 'On its own web address, this shows a code for drivers to scan. Their phone opens the app and offers to install it.')); const url = location.origin + location.pathname.replace(/index\.html$/, ''), q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), c = h('canvas', { width: n + 8, height: n + 8, role: 'img', 'aria-label': 'Code that opens the app' }), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, n + 8, n + 8); x.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(k + 4, r + 4, 1, 1);
