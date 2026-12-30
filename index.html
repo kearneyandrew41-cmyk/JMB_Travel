@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-light="day">
+<head>
+<meta charset="utf-8">
+<title>JMB Driver</title>
+<meta name="description" content="Route satnav for JMB Travel bus drivers. Pick your route, pick your direction, follow the line.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JMB Driver">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-view="home">
+<div id="map" aria-label="Map"></div>
+<div id="app">
+  <header id="blind"><div class="b-text"><h1>JMB Driver</h1><p>Opening</p></div></header>
+  <main id="panel"></main>
+  <nav id="bumper" class="none" aria-label="Main"></nav>
+</div>
+<div id="hud"></div>
+<div id="toast" role="status"></div>
+<noscript><p style="position:fixed;inset:0;padding:30vh 24px;background:#fff">This app needs JavaScript switched on.</p></noscript>
+<script>if(![].at)Array.prototype.at=function(i){i=Math.trunc(i)||0;return this[i<0?this.length+i:i]};</script>
+<script src="lib/maplibre-gl.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

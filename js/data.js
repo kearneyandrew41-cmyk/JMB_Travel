@@ -1,0 +1,73 @@
+// The route book: what is in it, which journeys run on which day, and getting new copies.
+import { kv } from './store.js';
+import { decode } from './geo.js';
+
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const wd = d => (d.getDay() + 6) % 7;
+export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const day0 = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+export const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+export function maskText(m) {
+  if (m === 127) return 'Every day'; if (m === 31) return 'Monday to Friday'; if (m === 63) return 'Monday to Saturday'; if (m === 32) return 'Saturday'; if (m === 64) return 'Sunday'; if (m === 96) return 'Saturday and Sunday';
+  return DAYS.filter((_, i) => m >> i & 1).join(', ') || 'Special days only';
+}
+
+export const blank = () => ({ format: 1, version: 0, published: '', by: '', routes: [], cals: [], hazards: [], notices: [], settings: {} });
+
+// Does this journey run on this date? Exact dates win while they last, then the usual week.
+export const holiday = (ds, date) => { const t = iso(date); return ((ds.settings && ds.settings.holidays) || []).some(x => x[0] <= t && (x[1] || x[0]) >= t); };
+export function runsOn(ds, trip, date) {
+  const c = ds.cals && ds.cals[trip[2]]; if (!c) return true; if (c.sch && (c.sch === 2) !== holiday(ds, date)) return false;
+  if (c.on && ds.from) { const i = Math.round((day0(iso(date)) - day0(ds.from)) / 864e5); if (i >= 0 && i < c.on.length) return c.on[i] === '1'; }
+  return !!(c.m >> wd(date) & 1);
+}
+export const mask = (ds, trip) => { const c = ds.cals && ds.cals[trip[2]]; return c ? c.m : 127; };
+
+// a diversion belongs to one version, and to any other version that runs on exactly the same line
+export function activeDiversion(dir, v, date) { const t = iso(date); return dir.vars.find(x => { if (!x.div || x.div.from > t || (x.div.to && x.div.to < t)) return false; if (x.div.of === v.id) return true; const b = dir.vars.find(y => y.id === x.div.of); return !!b && !!b.line && b.line === v.line; }) || null; }
+function onDiversion(v, dv, p) { // the usual minutes, moved on to the diversion's stops
+  const at = new Map((v.stops || []).map((s, i) => [s[4] || s[0], p[i]])), tot = p[p.length - 1] || 1, len = dv.len || 1; let last = 0; return (dv.stops || []).map((s, i) => { const m = at.get(s[4] || s[0]); return last = Math.max(last, m != null ? m : i ? Math.round(s[3] / len * tot) : 0); });
+}
+// Versions can have a first and a last day. A timetable typed in by the office beats the loaded one for as
+// long as it lasts, and the newest typed one beats an older one.
+export const liveOn = (v, t) => (!v.from || v.from <= t) && (!v.to || v.to >= t);
+export function versionsOn(dir, date) {
+  const t = iso(date), base = dir.vars.filter(v => !v.div && liveOn(v, t)), own = base.filter(v => v.own); if (!own.length) return base;
+  const top = own.reduce((a, b) => (b.from || '') > (a.from || '') || ((b.from || '') === (a.from || '') && b.own > a.own) ? b : a).own; return own.filter(v => v.own === top);
+}
+// the next typed timetable to start after this date, within so many days
+export function nextTimes(r, date, within = 21) { const t = iso(date), end = iso(new Date(date.getFullYear(), date.getMonth(), date.getDate() + within, 12)), l = r.dirs.flatMap(d => d.vars.filter(v => v.own && v.from > t && v.from <= end).map(v => v.from)).concat(r.next && r.next > t && r.next <= end ? [r.next] : []); return l.sort()[0] || null; }
+// where a route is in its life: 'soon' before its first day, 'gone' after its last
+export const stage = (r, t) => r.to && r.to < t ? 'gone' : r.from && r.from > t ? 'soon' : 'on';
+// every journey in this direction on this date, in time order
+export function journeys(ds, dir, date, r = null) {
+  const out = []; if (r && stage(r, iso(date)) !== 'on') return out;
+  for (const v of versionsOn(dir, date)) for (const t of v.trips || []) if (runsOn(ds, t, date)) { const dv = activeDiversion(dir, v, date), use = dv || v, own = v.prof && v.prof[Math.min(t[1], v.prof.length - 1)], prof = dv && own ? onDiversion(v, dv, own) : own; out.push({ start: t[0], end: prof ? t[0] + prof[prof.length - 1] : null, v: use, base: v, prof, t }); }
+  return out.sort((a, b) => a.start - b.start || (b.v.stops || []).length - (a.v.stops || []).length);
+}
+export const ready = r => r.dirs.some(d => d.vars.some(v => v.line));
+const most = l => l.filter(v => v.line).sort((a, b) => (b.trips || []).length - (a.trips || []).length)[0];
+export const usual = (dir, date = new Date()) => most(versionsOn(dir, date)) || most(dir.vars.filter(v => !v.div)) || dir.vars[0];
+export const allLines = ds => ds.routes.flatMap(r => r.dirs.flatMap(d => d.vars.filter(v => v.line).map(v => decode(v.line))));
+export function noticesFor(ds, num, date) { const t = iso(date); return (ds.notices || []).filter(n => (!n.from || n.from <= t) && (!n.to || n.to >= t) && (!n.routes || !n.routes.length || !num || n.routes.includes(num))); }
+export function sortRoutes(rs) { const k = r => { const m = r.num.match(/^([A-Z]*)(\d*)(.*)$/i); return [m[1].toUpperCase() === 'X' ? 0 : m[1] ? 2 : 1, +m[2] || 0, m[1] + m[3]]; }; return rs.slice().sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : 1); }); }
+export const signature = codes => { let h = 5381; for (const c of codes.join('>')) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h.toString(36) + codes.length; };
+
+// ---- copies: 'book' is what drivers get, 'draft' is the admin's unsent work on this device
+const HERE = new URL('../data/jmb-data.json', import.meta.url).href;
+const good = d => d && d.format === 1 && Array.isArray(d.routes);
+export async function loadBook() {
+  const draft = await kv.get('draft'); if (good(draft)) return { ds: draft, draft: true };
+  const saved = await kv.get('book'); if (good(saved)) return { ds: saved, draft: false };
+  const r = await fetch(HERE); const d = await r.json(); if (!good(d)) throw new Error('The route book is damaged.'); await kv.set('book', d); return { ds: d, draft: false };
+}
+// returns the new book if a newer one has been sent out
+export async function checkForNew() {
+  const r = await fetch(HERE + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('No answer (' + r.status + ')');
+  const d = await r.json(); if (!good(d)) throw new Error('The new route book is damaged.');
+  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; await kv.set('book', d); return d;
+}
+export const saveDraft = d => kv.set('draft', d);
+export const dropDraft = () => kv.del('draft');
+export const saveBook = d => kv.set('book', d);
+export { good as isBook };
