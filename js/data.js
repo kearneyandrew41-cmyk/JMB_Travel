@@ -66,9 +66,21 @@ export function useChecked(known, num, v, stops) { // stops: [name, lon, lat, , 
   let at = 0; const pts = [], man = [], row = [[stops[0][0], stops[0][1], stops[0][2], 0, stops[0][4]]]; L.forEach((g, i) => { pts.push(...(i ? g.pts.slice(1) : g.pts)); for (const m of g.man) if (at + m[0] > 8) man.push([Math.round(at + m[0]), ...m.slice(1)]); at += g.len; const s = stops[i + 1]; row.push([s[0], s[1], s[2], Math.round(at), s[4]]); });
   Object.assign(v, { line: encode(pts), stops: row, man, fix: L[0].fix }); v.len = Math.round(new Line(decode(v.line)).len); delete v.look; delete v.rough; return true;
 }
+// Short stretches put right by hand, for any route serving a stop: the line leaves at the first point, follows the path and rejoins at the last.
+export function patchLine(ds, v) {
+  if (!v.line || !v.stops || v.fix || v.mine || v.div) return false; let hit = false;
+  for (const p of ds.patches || []) {
+    if ((v.bent || []).includes(p.id) || !v.stops.some(s => s[4] === p.stop)) continue; const near = v.stops.find(s => s[4] === p.stop)[3], l = new Line(decode(v.line)), a = l.nearest(p.path[0], Math.max(0, near - 250), Math.min(l.len, near + 250)); if (a.d > 20) continue;
+    const b = l.nearest(p.path[p.path.length - 1], a.s, Math.min(l.len, a.s + 400)); if (b.d > 20 || b.s - a.s < 20) continue;
+    const way = new Line(p.path), add = way.len - (b.s - a.s), pts = [...l.slice(0, a.s).slice(0, -1), ...p.path, ...l.slice(b.s, l.len).slice(1)], put = m => m <= a.s ? m : m >= b.s ? m + add : null;
+    v.stops = v.stops.map(s => { const m = s[4] === p.stop ? null : put(s[3]); return [s[0], s[1], s[2], Math.round(m == null ? a.s + way.nearest([s[1], s[2]]).s : m), s[4]]; });
+    v.man = [...(v.man || []).filter(m => m[0] < a.s - 12), ...p.man.map(m => [Math.round(a.s + m[0]), ...m.slice(1)]), ...(v.man || []).filter(m => m[0] > b.s + 12).map(m => [Math.round(m[0] + add), ...m.slice(1)])];
+    v.line = encode(pts); v.len = Math.round(new Line(decode(v.line)).len); v.bent = [...(v.bent || []), p.id]; delete v.look; hit = true;
+  } return hit;
+}
 // Bring corrected lines from the sent-out book into unsent work on this device, without touching anything drawn or typed here.
 export function adopt(ds, pub) {
-  const known = checkedLines(pub); let n = 0; if (!known.whole.size && !known.legs.size) return 0;
+  const known = checkedLines(pub); let n = 0; if (pub.patches) ds.patches = pub.patches; for (const r of ds.routes) for (const d of r.dirs) for (const v of d.vars) if (patchLine(ds, v)) n++; if (!known.whole.size && !known.legs.size) return n;
   const cal = i => { const c = (pub.cals || [])[i] || { m: 127 }; let k = ds.cals.findIndex(x => !x.on && !c.on && x.m === c.m && (x.sch || 0) === (c.sch || 0)); if (k < 0) { ds.cals.push({ m: c.m, ...(c.sch ? { sch: c.sch } : {}) }); k = ds.cals.length - 1; } return k; }, bring = v => ({ ...v, trips: (v.trips || []).map(t => [t[0], t[1], cal(t[2])]) }), own = v => v.mine || v.own || v.div;
   for (const p of pub.routes) {
     const r = ds.routes.find(x => x.num === p.num), dirs = () => p.dirs.map(d => ({ ...d, vars: d.vars.map(bring) })); if (!p.dirs.some(d => d.vars.some(v => v.fix))) continue;
@@ -82,8 +94,9 @@ export function adopt(ds, pub) {
 const HERE = new URL('../data/jmb-data.json', import.meta.url).href;
 const good = d => d && d.format === 1 && Array.isArray(d.routes);
 export async function loadBook() {
-  const draft = await kv.get('draft'); if (good(draft)) return { ds: draft, draft: true };
-  const saved = await kv.get('book'); if (good(saved)) return { ds: saved, draft: false };
+  const draft = await kv.get('draft'), saved = await kv.get('book');
+  if (good(draft)) { try { if (good(saved) && adopt(draft, saved)) await kv.set('draft', draft); } catch (e) { console.warn(e); } return { ds: draft, draft: true }; } // corrections that came in under an older copy of the app
+  if (good(saved)) return { ds: saved, draft: false };
   const r = await fetch(HERE); const d = await r.json(); if (!good(d)) throw new Error('The route book is damaged.'); await kv.set('book', d); return { ds: d, draft: false };
 }
 // returns the new book if a newer one has been sent out
