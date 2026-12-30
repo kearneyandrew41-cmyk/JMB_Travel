@@ -1,6 +1,6 @@
 // The route book: what is in it, which journeys run on which day, and getting new copies.
 import { kv } from './store.js';
-import { decode, encode, Line } from './geo.js';
+import { decode, encode, dist, Line } from './geo.js';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const wd = d => (d.getDay() + 6) % 7;
@@ -89,6 +89,9 @@ export function adopt(ds, pub) {
     if (!r) { ds.routes.push({ ...p, dirs: dirs() }); n++; continue; } if (!r.dirs.length) { r.dirs = dirs(); if (p.sample) r.sample = p.sample; n++; continue; }
     if (p.src === 'admin' && r.src === 'admin' && p.rev && (r.rev || '') < p.rev && !r.dirs.some(d => d.vars.some(own))) { const i = ds.routes.indexOf(r); ds.routes[i] = { ...p, dirs: dirs(), ...(r.hidden ? { hidden: true } : {}) }; n++; continue; }
     if (p.src === 'admin') { for (const d of p.dirs) for (const v of d.vars) { const rd = r.dirs.find(x => x.id === d.id), i = rd ? rd.vars.findIndex(x => x.id === v.id) : -1; if (v.fix && i >= 0 && !own(rd.vars[i]) && (rd.vars[i].fix || '') < v.fix) { rd.vars[i] = bring(v); n++; } } continue; }
+    // timetables typed in at the office for a later date go in beside the loaded ones, in the direction that finishes at the same place
+    const end = d => { const v = d.vars.find(x => !x.own && x.stops) || d.vars[0], s = v && v.stops && v.stops.at(-1); return s && [s[1], s[2]]; };
+    for (const d of p.dirs) for (const v of d.vars) { if (!v.own || !v.fix) continue; const e = end(d), rd = r.dirs.filter(end).sort((a, b) => dist(end(a), e) - dist(end(b), e))[0]; if (!rd) continue; const i = rd.vars.findIndex(x => x.id === v.id); if (i < 0) rd.vars.push(bring(v)); else if ((rd.vars[i].fix || '') < v.fix) rd.vars[i] = bring(v); else continue; n++; }
     for (const d of r.dirs) for (const v of d.vars) { if (own(v) || !v.line || !v.stops) continue; const was = v.line; if (useChecked(known, r.num, v, v.stops) && v.line !== was) n++; }
   } return n;
 }
