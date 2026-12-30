@@ -180,7 +180,13 @@ export async function toRoads(T, v) {
 
 // ---- 4. bridges and limits
 const RD = 'motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|service|busway';
-export const query = b => { const x = `(${[b[1], b[0], b[3], b[2]].map(n => n.toFixed(3)).join(',')})`; return `[out:json][timeout:120];(way[highway~"^(${RD})$"][~"^max(height|width|weight|weightrating)(:physical|:hgv)?$"~"."]${x};);out tags geom;`; };
+export const query = b => { const x = `(${[b[1], b[0], b[3], b[2]].map(n => n.toFixed(3)).join(',')})`; return `[out:json][timeout:120];(way[highway~"^(${RD})$"][~"^max(height|width|weight|weightrating)(:physical|:hgv)?$"~"."]${x};node[highway=speed_camera]${x};);out tags geom;`; };
+// speed cameras: the spots on the map, once each
+export function cameras(els) {
+  const out = []; for (const e of els) { const t = e.tags || {}; if (t.highway !== 'speed_camera' || e.lat == null) continue; const m = String(t.maxspeed || '').match(/^(\d+)\s*mph/i), p = [+(+e.lon).toFixed(5), +(+e.lat).toFixed(5)], was = out.find(o => dist(o.p, p) < 45); if (was) { if (!was.v && m) was.v = +m[1]; continue; } out.push({ t: 'c', ...(m ? { v: +m[1] } : {}), k: 'fixed', p, ...(t.name || t.ref ? { n: t.name || t.ref } : {}) }); } return out;
+}
+// the official ones and the office's own stay; the map fills in the rest
+export const mergeCams = (old, neu) => { const keep = (old.cams || []).filter(c => c.mine || c.off); return keep.concat(unbinned(old, neu || []).filter(c => !keep.some(k => dist(k.p, c.p) < 150))); };
 export function limits(els) {
   const raw = [];
   for (const e of els) {
@@ -195,7 +201,7 @@ export function limits(els) {
 }
 export async function pullLimits(T, box) {
   T.log(.95, 'Finding low bridges, width and weight limits');
-  for (const url of OVERPASS) for (let n = 0; n < 2; n++) { try { const r = await T.fetch(url, { method: 'POST', body: new URLSearchParams({ data: query(box) }) }); if (r.ok) { const d = await r.json(); if (d.elements && !(d.remark && /error|timed out/i.test(d.remark))) return limits(d.elements); } } catch (e) { if (e.message === 'Stopped') throw e; } await T.wait(3000); }
+  for (const url of OVERPASS) for (let n = 0; n < 2; n++) { try { const r = await T.fetch(url, { method: 'POST', body: new URLSearchParams({ data: query(box) }) }); if (r.ok) { const d = await r.json(); if (d.elements && !(d.remark && /error|timed out/i.test(d.remark))) return Object.assign(limits(d.elements), { cams: cameras(d.elements) }); } } catch (e) { if (e.message === 'Stopped') throw e; } await T.wait(3000); }
   return null;
 }
 
@@ -221,6 +227,6 @@ export async function build(T, old, area) {
   strip(old); // diverted copies are made again afterwards
   const data = await pull(T), neu = arrange(data), vars = neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars)), num = new Map(neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars.map(v => [v, r.num])))), known = checkedLines(old); let n = 0;
   for (const v of vars) { T.log(.6 + .34 * n / vars.length, `Putting routes on the map: ${n + 1} of ${vars.length}`); const lines = old.routes.flatMap(r => r.dirs.flatMap(d => d.vars)).filter(o => o.sig && o.sig === v.sig && o.line && !o.rough && !o.div), keep = lines.find(o => o.fix) || lines[0]; if (keep) { v.line = keep.line; v.len = keep.len; v.stops = keep.stops; if (keep.man) v.man = keep.man; if (keep.look) v.look = keep.look; if (keep.fix) v.fix = keep.fix; if (keep.bent) v.bent = keep.bent; delete v.raw; } else if (useChecked(known, num.get(v), v, v.raw.stops.map(s => [s.n, +s.p[0].toFixed(5), +s.p[1].toFixed(5), 0, s.c]))) delete v.raw; else await toRoads(T, v); patchLine(old, v); n++; }
-  const ds = merge(old, neu, T.today); rename(ds); const haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(unbinned(old, haz)) : old.hazards || []; ds.built = new Date().toISOString(); T.log(1, 'Done');
+  const ds = merge(old, neu, T.today); rename(ds); const haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(unbinned(old, haz)) : old.hazards || []; const cams = haz ? mergeCams(old, haz.cams) : old.cams; if (cams && cams.length) ds.cams = cams; ds.built = new Date().toISOString(); T.log(1, 'Done');
   return { ds, summary: { routes: neu.routes.length, versions: vars.length, journeys: data.trips.length, limits: haz ? haz.length : null, changes: neu.routes.filter(r => r.next).map(r => `${r.num}, from ${new Date(r.next + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`), kept: ds.routes.filter(r => neu.routes.some(n => n.num === r.num && n.dirs.length) && r.dirs.some(d => d.vars.some(v => v.own && (!v.to || v.to >= iso(T.today))))).map(r => r.num), rough: ds.routes.flatMap(r => r.dirs.flatMap(d => d.vars.filter(v => v.rough || v.look).map(v => `${r.num} to ${d.to}: ${v.name}`))) } };
 }

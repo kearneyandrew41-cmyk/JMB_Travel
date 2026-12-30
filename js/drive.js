@@ -14,13 +14,13 @@ export function prepare(v) {
 }
 
 // Limits that sit on the route itself (a bridge over the top of it, or a road crossing under, does not count)
-export function onRoute(run, hazards) {
+export function onRoute(run, hazards, wide = 15) {
   const b = run.line.bounds(), out = [];
   for (const h of hazards) {
     if (h.p[0] < b[0] - .001 || h.p[0] > b[2] + .001 || h.p[1] < b[1] - .001 || h.p[1] > b[3] + .001) continue;
     let from = 0; // a route can pass the same place twice
     for (let n = 0; n < 4; n++) {
-      const q = run.line.nearest(h.p, from); if (q.d > 15) break;
+      const q = run.line.nearest(h.p, from); if (q.d > wide) break;
       let ok = true; if (h.b != null) { const a = Math.abs(turn(run.line.heading(q.s, 12, 12), h.b)) % 180; ok = Math.min(a, 180 - a) < 38; }
       if (ok) out.push({ ...h, s: q.s }); from = q.s + 250; if (from > run.line.len) break;
     }
@@ -50,9 +50,9 @@ export async function nameTurns(run, getTile) {
 }
 
 export class Drive {
-  constructor({ run, trip = null, hazards = [], bus, practice = false, from = 0 }) {
+  constructor({ run, trip = null, hazards = [], cams = [], bus, practice = false, from = 0 }) {
     Object.assign(this, { run, line: run.line, trip, bus, practice });
-    this.all = hazards; this.haz = onRoute(run, hazards).map(h => ({ ...h, level: check(h, bus) }));
+    this.all = hazards; this.haz = onRoute(run, hazards).map(h => ({ ...h, level: check(h, bus) })); this.eyes = cams; this.cams = onRoute(run, cams, 32);
     this.s = from; this.v = 0; this.on = practice; this.joined = practice; this.miss = 0; this.seen = 0; this.jump = 0;
     this.fix = null; this.pos = this.line.at(from); this.brg = this.line.heading(from); this.rate = 1; this.paused = false;
     this.clock = trip ? trip.start * 60 : null; this.finished = false; this.way = null; this.reverse = false;
@@ -130,6 +130,7 @@ export class Drive {
     const st = this.run.stops, s = this.s, o = { on: this.on, joined: this.joined, mph: this.v * 3600 / MI, left: this.line.len - s, finished: this.finished, late: this.late(nowSec) };
     o.stop = st.find(x => x.s > s + (x.i === 0 ? -12 : 4)) || st[st.length - 1] || null; if (o.stop) { o.stopIn = Math.max(0, o.stop.s - s); o.last = o.stop.i === st.length - 1; if (this.trip && this.trip.prof && this.trip.prof.length === st.length) o.due = this.trip.start + this.trip.prof[o.stop.i]; }
     const i = this.run.turns.findIndex(t => t.s > s - 5); if (i >= 0) { o.turn = this.run.turns[i]; o.turnIn = Math.max(0, o.turn.s - s); const n = this.run.turns[i + 1]; if (n && n.s - o.turn.s < 130) o.then = n; }
+    if (this.on) { const far = Math.max(400, this.v * 22), c = this.cams.find(x => x.s > s - 12 && x.s - s < far); if (c) { o.cam = c; o.camIn = Math.max(0, c.s - s); } } else if (this.fix && this.head != null) { let c = null; for (const x of this.eyes) { const d = dist(this.fix.p, x.p); if (d < 400 && (!c || d < o.camIn) && Math.abs(turn(bearing(this.fix.p, x.p), this.head)) < 28) { c = o.cam = x; o.camIn = d; } } }
     if (this.on) { const reach = this.v > 17 ? 1700 : 850; o.warn = this.haz.filter(h => h.s > s - 14 && h.s - s < reach && h.level !== 'na' && (h.level !== 'ok' || h.s - s < 420)).sort((a, b) => (b.level === 'no') - (a.level === 'no') || a.s - b.s)[0] || null; if (o.warn) o.warnIn = Math.max(0, o.warn.s - s); }
     else if (this.fix) {
       const n = this.line.nearest(this.fix.p, this.joined ? Math.max(0, this.seen - 300) : 0, Infinity); o.back = n.p; o.backIn = dist(this.fix.p, n.p); o.backBrg = bearing(this.fix.p, n.p);

@@ -4,11 +4,10 @@ import { check } from './signs.js';
 import { onRoute } from './drive.js';
 import { readTrip, VALHALLA } from './sync.js';
 
-const LONG = { single: 12, double: 11, mini: 8 };
 export const fits = (h, bus) => { if (h.t === 'g' && h.soft) return !!h.ours || bus.t <= h.v; const l = check(h, bus); return l === 'ok' || l === 'na'; }; // on a road the driver does not know, very tight counts as no
 export function ask(o, avoid) {
   const at = (p, head, t) => ({ lat: +p[1].toFixed(6), lon: +p[0].toFixed(6), type: 'break', ...(head == null ? {} : { heading: (Math.round(head) + 360) % 360, heading_tolerance: t }) }), b = o.bus;
-  return { locations: [at(o.from, o.head, 50), at(o.to, o.toHead, 60)], costing: 'bus', costing_options: { bus: { height: +(b.h + .15).toFixed(2), width: +(b.w + .1).toFixed(2), weight: b.t, length: LONG[b.id] || 12, service_penalty: 120, service_factor: 4, maneuver_penalty: 10, use_living_streets: 0, use_tracks: 0, private_access_penalty: 3000 } }, ...(avoid.length ? { exclude_locations: avoid.map(p => ({ lat: p[1], lon: p[0] })) } : {}), alternates: 2, units: 'miles', language: 'en-GB' };
+  return { locations: [at(o.from, o.head, 50), at(o.to, o.toHead, 60)], costing: 'bus', costing_options: { bus: { height: +(b.h + .15).toFixed(2), width: +(b.w + .1).toFixed(2), weight: b.t, length: b.L || 12.5, service_penalty: 120, service_factor: 4, maneuver_penalty: 10, use_living_streets: 0, use_tracks: 0, private_access_penalty: 3000 } }, ...(avoid.length ? { exclude_locations: avoid.map(p => ({ lat: p[1], lon: p[0] })) } : {}), alternates: 2, units: 'miles', language: 'en-GB' };
 }
 // o: {from, head, to, toHead, bus, hazards, get}. Gives {way:{line, turns, haz}} or {why:'signal'|'limits'|'none'}
 export async function wayBack(o) {

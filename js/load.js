@@ -3,7 +3,7 @@
 import { h, icon, sheet, toast } from './ui.js';
 import { app, render, PREVIEW } from './main.js';
 import * as B from './data.js';
-import { build, tools, pullLimits } from './sync.js';
+import { build, tools, pullLimits, mergeCams } from './sync.js';
 import { AREA } from './tiles.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -17,7 +17,7 @@ export const bounds = () => { const b = AREA.slice(); for (const l of B.allLines
 let trying = false;
 export async function quietLimits() {
   if (PREVIEW || trying || app.ds.hazards.length || !app.ds.routes.length) return; trying = true; const book = app.ds;
-  try { const x = await pullLimits(tools(), bounds()); if (x && x.length && app.ds === book && !book.hazards.length) { book.hazards = x; B.settle(book); await (app.draft ? B.saveDraft(book) : B.saveBook(book)); if (['home', 'ready', 'map'].includes(document.body.dataset.view)) render(true); } } catch (e) { console.warn('limits', e); } trying = false; if (!app.ds.hazards.length) setTimeout(quietLimits, 10 * 60e3);
+  try { const x = await pullLimits(tools(), bounds()); if (x && x.length && app.ds === book && !book.hazards.length) { book.hazards = x; if (x.cams) book.cams = mergeCams(book, x.cams); B.settle(book); await (app.draft ? B.saveDraft(book) : B.saveBook(book)); if (['home', 'ready', 'map'].includes(document.body.dataset.view)) render(true); } } catch (e) { console.warn('limits', e); } trying = false; if (!app.ds.hazards.length) setTimeout(quietLimits, 10 * 60e3);
 }
 export const missing = () => { const t = B.iso(new Date()); return app.ds.routes.filter(r => !r.hidden && B.stage(r, t) !== 'gone' && !B.ready(r)); };
 // keep(ds) stores the result; done(summary) says what happened

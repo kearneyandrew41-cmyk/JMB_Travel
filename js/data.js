@@ -123,7 +123,7 @@ export function changed(base, line) {
 }
 // diversions and notices that came with a newer book join the ones on this device
 export function adopt(ds, pub) {
-  let n = adoptLines(ds, pub); const have = ds.divs = ds.divs || [], got = ds.got = ds.got || [];
+  let n = adoptLines(ds, pub); if (!ds.cams && pub.cams) { ds.cams = pub.cams; n++; } const have = ds.divs = ds.divs || [], got = ds.got = ds.got || [];
   for (const p of pub.divs || []) { if (!p.fix || got.includes(p.id + p.fix)) continue; got.push(p.id + p.fix); const i = have.findIndex(x => x.id === p.id); if (i < 0) have.push(p); else have[i] = p; n++; }
   for (const x of pub.notices || []) { if (!x.fix || got.includes(x.id + x.fix)) continue; got.push(x.id + x.fix); ds.notices = (ds.notices || []).filter(q => q.id !== x.id).concat(x); n++; }
   if (pub.settings && pub.settings.depots && (pub.settings.fix ? !got.includes('depots' + pub.settings.fix) : !(ds.settings && ds.settings.depots))) { if (pub.settings.fix) got.push('depots' + pub.settings.fix); ds.settings = { ...ds.settings, depots: pub.settings.depots }; n++; }
@@ -157,7 +157,7 @@ export async function loadBook() {
 export async function checkForNew() {
   const r = await fetch(HERE + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('No answer (' + r.status + ')');
   const d = await r.json(); if (!good(d)) throw new Error('The new route book is damaged.');
-  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; if (good(have) && have.local) fillIn(d, have); if (good(have) && !d.hazards.length) d.hazards = have.hazards || []; applyDivs(d); await kv.set('book', d); return d;
+  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; if (good(have) && have.local) fillIn(d, have); if (good(have) && !d.hazards.length) d.hazards = have.hazards || []; if (good(have) && !d.cams && have.cams) d.cams = have.cams; applyDivs(d); await kv.set('book', d); return d;
 }
 // A driver who fetched every route keeps the ones the office has not sent yet. What the office sends always wins.
 export function fillIn(d, have) {

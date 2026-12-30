@@ -1,19 +1,29 @@
 // Road signs for the map and the lists. Drawn here, so they are sharp on any screen and need no picture files.
+// Sizes are the makers' own where they give them, rounded up. h, w and L in metres, t is the most it may weigh full.
 export const BUSES = [
-  { id: 'single', name: 'Single deck', h: 3.2, w: 2.55, t: 18 },
-  { id: 'double', name: 'Double deck', h: 4.4, w: 2.55, t: 19.5 },
-  { id: 'mini', name: 'Minibus', h: 2.9, w: 2.2, t: 6 },
+  { id: 'single', g: 'single', name: 'Single deck', say: 'single deck', h: 3.2, w: 2.55, t: 19, L: 12.9 },
+  { id: 'double', g: 'double', name: 'Double deck', say: 'double deck', sub: 'Two axles', h: 4.4, w: 2.55, t: 19.5, L: 11.5 },
+  { id: 'evoseti', g: 'double', name: 'EvoSeti', say: 'EvoSeti', sub: 'EvoSeti, three axles', h: 4.35, w: 2.55, t: 24.75, L: 12.8 },
+  { id: 'solo', g: 'solo', name: 'Optare Solo', say: 'Solo', h: 2.9, w: 2.5, t: 11.3, L: 10 },
+  { id: 'mini', g: 'mini', name: 'Sprinter', say: 'Sprinter', h: 2.9, w: 2.2, t: 5.5, L: 7.4 },
+  { id: 'levante', g: 'coach', name: 'Levante', say: 'Levante', sub: 'Levante', h: 3.7, w: 2.55, t: 26, L: 14.2 },
+  { id: 'neoplan', g: 'coach', name: 'Neoplan', say: 'Neoplan', sub: 'Neoplan', h: 3.85, w: 2.55, t: 24, L: 13.9 },
+  { id: 'sunsundegui', g: 'coach', name: 'Sunsundegui', say: 'Sunsundegui', sub: 'Sunsundegui', h: 3.7, w: 2.55, t: 19.5, L: 13.2 },
 ];
 export const ftin = m => { let i = Math.floor(m / 0.0254 + 0.05); return `${Math.floor(i / 12)}'${i % 12}"`; };
-export const KIND = { h: 'Low bridge', w: 'Narrow road', g: 'Weight limit' };
+export const high = b => { const i = Math.ceil(b.h / 0.0254 - .35); return `${Math.floor(i / 12)}'${i % 12}"`; }; // a bus is rounded up, a bridge is rounded down
+export const KIND = { h: 'Low bridge', w: 'Narrow road', g: 'Weight limit', c: 'Speed camera' };
+export const camKind = c => ({ van: 'Camera van spot', avg: 'Average speed cameras' })[c.k] || 'Speed camera';
 
 // Can this bus get through? 'no' = over the limit, 'tight' = inside the margin, 'ok' = clear, 'na' = lorries only
 export function check(hz, bus) {
+  if (hz.t === 'c') return 'ok';
   if (hz.t === 'g') return hz.hgv || hz.soft ? 'na' : bus.t > hz.v ? 'no' : bus.t > hz.v - 0.5 ? 'tight' : 'ok';
   const need = hz.t === 'h' ? bus.h : bus.w, gap = hz.v - need;
   return gap <= 0 ? 'no' : gap < (hz.t === 'h' ? 0.15 : 0.1) ? 'tight' : 'ok';
 }
 export function label(hz) {
+  if (hz.t === 'c') return hz.v ? `${hz.v} mph` : 'Limit not known';
   if (hz.t === 'g') return `${+hz.v.toFixed(1)} tonnes${hz.hgv ? ' (lorries only)' : hz.soft ? ' (lorry limit)' : ''}`;
   return `${hz.o || ftin(hz.v)} (${hz.v.toFixed(1)} m)`;
 }
@@ -26,6 +36,11 @@ export function draw(ctx, S, hz, level) { // S = size in pixels; level: ok, tigh
     ctx.beginPath(); ctx.moveTo(c, S * 0.07); ctx.lineTo(S * 0.95, S * 0.88); ctx.lineTo(S * 0.05, S * 0.88); ctx.closePath();
     ctx.fillStyle = '#ffc400'; ctx.strokeStyle = '#17120a'; ctx.lineWidth = S * 0.07; ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#17120a'; ctx.font = `700 ${S * 0.52}px ${FONT}`; ctx.fillText('!', c, S * 0.62); ctx.restore(); return;
+  }
+  if (hz.t === 'c') { // speed camera: a yellow box with a camera on it and the limit underneath
+    const rr = (x, y, w, h, q) => { ctx.beginPath(); ctx.moveTo(x + q, y); ctx.arcTo(x + w, y, x + w, y + h, q); ctx.arcTo(x + w, y + h, x, y + h, q); ctx.arcTo(x, y + h, x, y, q); ctx.arcTo(x, y, x + w, y, q); ctx.closePath(); }, up = hz.v ? 0 : S * .14;
+    rr(S * .06, S * .06, S * .88, S * .88, S * .17); ctx.fillStyle = '#17120a'; ctx.fill(); rr(S * .115, S * .115, S * .77, S * .77, S * .12); ctx.fillStyle = level === 'no' ? '#fff' : '#ffc400'; ctx.fill(); ctx.fillStyle = level === 'no' ? '#c40d1c' : '#17120a';
+    rr(S * .24, S * .25 + up, S * .36, S * .24, S * .04); ctx.fill(); ctx.beginPath(); ctx.moveTo(S * .62, S * .33 + up); ctx.lineTo(S * .77, S * .26 + up); ctx.lineTo(S * .77, S * .48 + up); ctx.lineTo(S * .62, S * .41 + up); ctx.closePath(); ctx.fill(); if (hz.v) { ctx.font = `700 ${S * .32}px ${FONT}`; ctx.fillText(String(hz.v), c, S * .69); } ctx.restore(); return;
   }
   ctx.beginPath(); ctx.arc(c, c, R + S * 0.03, 0, 7); ctx.fillStyle = hot ? '#fff' : level === 'tight' ? '#ffc400' : '#ffffff'; ctx.fill();
   ctx.beginPath(); ctx.arc(c, c, R, 0, 7); ctx.fillStyle = '#d3101f'; ctx.fill();

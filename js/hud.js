@@ -3,7 +3,8 @@ import { h, $, fill, icon, turnIcon, turnText, sheet, toast, ask, seg } from './
 import * as M from './mapview.js';
 import { Drive, nameTurns } from './drive.js';
 import { milesText, turn, dist } from './geo.js';
-import { KIND, label, signEl, ftin } from './signs.js';
+import { KIND, camKind, label, signEl, high } from './signs.js';
+import { puck } from './fleet.js';
 import { hm } from './data.js';
 import { prefs } from './store.js';
 import { getTile } from './tiles.js';
@@ -28,16 +29,15 @@ async function awake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S) awake(true); });
 
-const puckEl = () => { const e = h('div', { class: 'puck' }); e.innerHTML = '<svg viewBox="0 0 80 80" width="80" height="80" aria-hidden="true"><ellipse cx="40" cy="44" rx="31" ry="31" fill="#000" opacity=".22"/><circle cx="40" cy="40" r="31" fill="#fff"/><circle cx="40" cy="40" r="26.500" fill="#14692b"/><path d="M40 17l15.500 38L40 47.500 24.500 55z" fill="#fff"/></svg>'; return e; };
 
 export function begin(o) { // {run, route, dir, trip, v, haz, bus, practice, contact, onend}
-  if (S) end(false); const map = M.get(), d = new Drive({ run: o.run, trip: o.trip, hazards: o.haz, bus: o.bus, practice: o.practice }); d.rate = o.practice ? prefs.get('rate', 2) : 1;
+  if (S) end(false); const map = M.get(), d = new Drive({ run: o.run, trip: o.trip, hazards: o.haz, cams: o.cams || [], bus: o.bus, practice: o.practice }); d.rate = o.practice ? prefs.get('rate', 2) : 1;
   S = { ...o, d, zi: Math.min(prefs.get('zoom', 2), 4), tilt: prefs.get('tilt', true), follow: false, last: performance.now(), nextI: -2, shownTurn: null, dz: 0, t0: Date.now() };
   S.talk = new Talker({ dead: !!o.dead, div: o.v && o.v.div, practice: o.practice }); document.body.dataset.view = 'drive'; draw(); awake(true);
-  const run = o.run; M.setData('route', M.lineFc(run.line.pts)); M.setData('done', null); M.setData('ahead', M.lineFc(run.line.slice(0, 1800))); M.setData('stops', M.stopsFc(run, 0)); M.setData('network', null); M.setData('guide', null); M.setData('turn', null); M.setData('signs', M.signsFc(o.haz, o.bus)); M.show('route-arrows', false);
+  const run = o.run; M.setData('route', M.lineFc(run.line.pts)); M.setData('done', null); M.setData('ahead', M.lineFc(run.line.slice(0, 1800))); M.setData('stops', M.stopsFc(run, 0)); M.setData('network', null); M.setData('guide', null); M.setData('turn', null); M.setData('signs', M.signsFc(o.haz.concat(o.cams || []), o.bus)); M.show('route-arrows', false);
   arrows(0);
   if (map) {
-    S.puck = new window.maplibregl.Marker({ element: puckEl(), rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat(d.pos).setRotation(d.brg).addTo(map);
+    S.puck = new window.maplibregl.Marker({ element: puck(o.bus), rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat(d.pos).setRotation(d.brg).addTo(map);
     S.bind = [['dragstart', free], ['rotatestart', free], ['pitchstart', free], ['zoomstart', e => { if (e.originalEvent) { S.z0 = map.getZoom(); free(e); } }], ['zoomend', e => { if (e.originalEvent && S && S.z0 != null) { S.dz = Math.max(-5, Math.min(3, map.getZoom() - zoomOf())); S.z0 = null; S.zoomed = true; tag(); back(900); } }], ['dragend', e => { if (e.originalEvent && S && !S.zoomed) back(14000); if (S) S.zoomed = false; }], ['rotateend', e => { if (e.originalEvent) back(14000); }], ['click', e => { const x = M.near(e.point, o.haz); if (x) toast(`${KIND[x.t] || 'Notice'}: ${label(x)}${x.n ? ', ' + x.n : ''}`); }]];
     for (const [k, f] of S.bind) map.on(k, f); map.stop(); const c = cam(); map.easeTo({ ...c, duration: 1300, essential: true }); setTimeout(() => { if (S) { S.follow = true; S.last = performance.now(); } }, 1320);
   } else S.follow = false;
@@ -83,7 +83,7 @@ function tag() { const t = $('#zname'); if (t) t.textContent = Math.abs(S.dz) > 
 // ---- what the driver sees
 function draw() {
   const o = S; fill($('#hud'),
-    h('div', { class: 'h-top' }, h('div', { id: 'h-turn', class: 'h-turn' }), h('div', { id: 'h-warn', hidden: true })),
+    h('div', { class: 'h-top' }, h('div', { id: 'h-turn', class: 'h-turn' }), h('div', { id: 'h-warn', hidden: true }), h('div', { id: 'h-cam', class: 'h-cam', hidden: true })),
     h('div', { class: 'h-tools' }, h('button', { class: 'tool', 'aria-label': 'Zoom in', onclick: () => setZoom(S.zi - 1) }, icon('plus', 34, 3)), h('span', { id: 'zname', 'aria-live': 'polite' }, ZOOMS[S.zi][0]), h('button', { class: 'tool', 'aria-label': 'Zoom out', onclick: () => setZoom(S.zi + 1) }, icon('minus', 34, 3)),
       h('button', { class: 'tool txt', id: 'tilt', 'aria-label': 'Tilt the map', 'aria-pressed': String(S.tilt), onclick: e => { S.tilt = !S.tilt; prefs.set('tilt', S.tilt); e.currentTarget.setAttribute('aria-pressed', String(S.tilt)); fill(e.currentTarget, S.tilt ? '3D' : 'Flat'); if (!S.follow && S.zi < 5) recentre(); } }, S.tilt ? '3D' : 'Flat'), canTalk() ? h('button', { class: 'tool', id: 'voice', onclick: () => { setTalking(!talking()); voiceBtn(); toast(talking() ? 'Voice on' : 'Voice off'); } }) : null),
     h('div', { class: 'h-bottom' }, h('div', { class: 'h-re' }, h('button', { id: 'recentre', class: 'btn main', hidden: true, onclick: () => { if (S.zi === 5) setZoom(prefs.get('zoom', 2)); else { S.dz = 0; tag(); recentre(); } } }, icon('here', 24), 'Back to the bus')),
@@ -154,7 +154,8 @@ function tick() {
   // arrow on the road at the next turn
   const tk = i.on && i.turn && i.turnIn < 420 && !/^[ms]$/.test(i.turn.k) ? i.turn.s : null; if (tk !== S.arrowAt) { S.arrowAt = tk; if (tk == null) M.setData('turn', null); else { const rb = i.turn.k.length === 2 && i.turn.k[0] === 'r', a = tk - 16, b = Math.min(l.len, tk + (rb ? 74 : 26)); M.setData('turn', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.slice(a, b) } }, { type: 'Feature', properties: { b: l.heading(b, 8, 1) }, geometry: { type: 'Point', coordinates: l.at(b) } }] }); } }
   // warnings
-  const w = i.warn, we = $('#h-warn'), wk = w ? `${w.t}${w.v}${w.level}${milesText(i.warnIn)}` : ''; if (wk !== S.warnK) { S.warnK = wk; we.hidden = !w; if (w) { we.className = 'h-warn ' + w.level; const lead = { no: { h: 'Too low for this bus', w: 'Too narrow for this bus', g: 'Bus is over the weight limit' }, tight: { h: 'Low bridge, very tight', w: 'Narrow, very tight', g: 'Close to the weight limit' }, ok: { h: 'Low bridge', w: 'Narrow road', g: 'Weight limit' } }[w.level][w.t]; fill(we, signEl(w, w.level, 66), h('div', {}, h('b', {}, w.ex ? 'Example: ' + lead[0].toLowerCase() + lead.slice(1) : lead), h('span', {}, `${milesText(i.warnIn)}. ${label(w)}${w.level === 'ok' ? '. This bus fits.' : w.t === 'h' ? `. Bus is ${ftin(S.bus.h)}` : ''}`))); } }
+  const w = i.warn, we = $('#h-warn'), wk = w ? `${w.t}${w.v}${w.level}${milesText(i.warnIn)}` : ''; if (wk !== S.warnK) { S.warnK = wk; we.hidden = !w; if (w) { we.className = 'h-warn ' + w.level; const lead = { no: { h: 'Too low for this bus', w: 'Too narrow for this bus', g: 'Bus is over the weight limit' }, tight: { h: 'Low bridge, very tight', w: 'Narrow, very tight', g: 'Close to the weight limit' }, ok: { h: 'Low bridge', w: 'Narrow road', g: 'Weight limit' } }[w.level][w.t]; fill(we, signEl(w, w.level, 66), h('div', {}, h('b', {}, w.ex ? 'Example: ' + lead[0].toLowerCase() + lead.slice(1) : lead), h('span', {}, `${milesText(i.warnIn)}. ${label(w)}${w.level === 'ok' ? '. This bus fits.' : w.t === 'h' ? `. Bus is ${high(S.bus)}` : ''}`))); } }
+  const cm = i.cam, ce = $('#h-cam'), fast = cm && cm.v && i.mph > cm.v + 1.5, ck = cm ? `${cm.p}${fast ? 1 : 0}${milesText(i.camIn)}` : ''; if (ck !== S.camK) { S.camK = ck; ce.hidden = !cm; if (cm) { ce.className = 'h-cam' + (fast ? ' fast' : ''); fill(ce, signEl({ t: 'c', v: cm.v }, fast ? 'no' : 'ok', 50), h('div', {}, h('b', {}, fast ? 'Slow down' : camKind(cm)), h('span', {}, i.camIn < 25 ? 'Here' : milesText(i.camIn)))); } }
   // out loud
   if (S.practice || S.got) { const x = S.talk.next(i, d, S.re && S.re.say || ''); if (x) say(x); }
   // way back to the route: a proper one down roads the bus fits, or a dotted line pointing at it until there is one

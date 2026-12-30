@@ -1,18 +1,19 @@
 // Dead runs: driving empty from the depot to a start point, between routes, or home again, down roads the bus fits.
-import { $, h, fill, icon, toast, sheet, seg, plate, field } from './ui.js';
+import { $, h, fill, icon, toast, sheet, plate, field } from './ui.js';
 import { app, screen, go, blind, action, render, clearMap, clearView, PREVIEW } from './main.js';
 import { prefs, kv } from './store.js';
 import * as B from './data.js';
 import * as M from './mapview.js';
 import * as Hud from './hud.js';
 import { Line, decode, encode, simplify, dist, milesText, MI } from './geo.js';
-import { BUSES, KIND, label, signEl, ftin, check } from './signs.js';
+import { busPick } from './fleet.js';
+import { BUSES, KIND, label, signEl, check } from './signs.js';
 import { onRoute } from './drive.js';
 import { wayBack, fits } from './reroute.js';
 import { bounds, progress } from './load.js';
 
 const panel = $('#panel');
-export const ANY = { ...BUSES[1], id: 'any', w: Math.max(...BUSES.map(b => b.w)), t: Math.max(...BUSES.map(b => b.t)) }; // the biggest of everything, so one stored run does for every bus
+const top = k => Math.max(...BUSES.map(b => b[k])); export const ANY = { ...BUSES[1], id: 'any', get h() { return top('h'); }, get w() { return top('w'); }, get t() { return top('t'); }, get L() { return top('L'); } }; // the biggest of everything, so one stored run does for every bus
 const pk = x => x.id || `${x.p[0].toFixed(4)},${x.p[1].toFixed(4)}`, key = (a, b) => pk(a) + '>' + pk(b);
 export const depots = () => (app.ds.settings.depots || []).map(d => ({ id: 'depot:' + d.id, n: d.n, p: d.p, kind: 'depot' }));
 const { startOf, endOf } = B;
@@ -48,7 +49,7 @@ const here = () => new Promise((ok, no) => navigator.geolocation ? navigator.geo
 screen('dead', a => {
   a.from = a.from || depots()[0] || { kind: 'here', n: 'where you are now' }; clearMap(); blind('Dead run', 'Driving empty, clear of low bridges'); const box = h('div', { class: 'pad ready' }), again = o => { Object.assign(a, { res: null, why: '' }, o); render(true); }, cap = s => s[0].toUpperCase() + s.slice(1); panel.append(box);
   const spot = (lab, x, title, first, k) => h('button', { class: 'route', onclick: () => choose(title, first, v => again({ [k]: v })) }, h('span', { class: 'r-name' }, h('small', {}, lab), h('b', {}, x ? cap(x.n) : 'Tap to choose'), x && x.num ? h('small', {}, `${x.kind === 'start' ? 'Start' : 'End'} of the ${x.num} to ${x.to}`) : null), icon('next', 24)), w = a.res;
-  const out = [spot('From', a.from, 'Where from?', 'end', 'from'), spot('To', a.to, 'Where to?', 'start', 'to'), a.to && a.to.kind !== 'here' ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => again({ from: { ...a.to }, to: a.from }) }, icon('swap', 22), 'Swap them')) : null, h('h2', {}, 'Your bus'), seg('Your bus', BUSES.map(b => [b.id, b.name, ftin(b.h)]), app.bus.id, id => { app.bus = BUSES.find(b => b.id === id); prefs.set('bus', id); again({}); })];
+  const out = [spot('From', a.from, 'Where from?', 'end', 'from'), spot('To', a.to, 'Where to?', 'start', 'to'), a.to && a.to.kind !== 'here' ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => again({ from: { ...a.to }, to: a.from }) }, icon('swap', 22), 'Swap them')) : null, h('h2', {}, 'Your bus'), ...busPick(app.bus, b => { app.bus = b; again({}); })];
   if (a.why) out.unshift(h('p', { class: 'err', role: 'alert' }, a.why));
   if (w) {
     const names = w.turns.map(t => t.name).filter((n, i, l) => n && l.indexOf(n) === i), near = w.haz.filter(x => x.level === 'ok'); out.unshift(h('h2', {}, `${(w.line.len / MI).toFixed(1)} miles${w.secs ? `, about ${Math.max(1, Math.round(w.secs / 60))} minutes` : ''}`), names.length ? h('p', {}, 'By ' + names.slice(0, 9).join(', ') + (names.length > 9 ? ' and more' : '') + '.') : null, a.stored ? h('p', { class: 'hint' }, 'No internet, so this is the one saved on the phone.') : null, outside(w.line) ? h('p', { class: 'err' }, 'Part of this is outside the area the app has low bridges for. Take extra care there.') : null,
@@ -60,9 +61,9 @@ screen('dead', a => {
     me.busy = false; me.res = r.way || null; me.stored = !!r.stored; me.why = r.way ? '' : r.msg || WHY[r.why]; me.fitted = false; if (document.body.dataset.view === 'dead') render(true);
   });
   const run = { v: {}, line: w.line, turns: w.turns.map(t => ({ ...t })), stops: [{ i: 0, n: cap(a.to.n), p: w.line.at(w.line.len), s: w.line.len, c: '' }], named: false };
-  const start = async practice => { if (!practice && !prefs.get('safe')) { const { ask } = await import('./ui.js'); if (!await ask('Before you set off', 'Fix the phone or tablet in its cradle and set the route while parked. Road signs, closures and your training always come before this app.', 'I understand')) return; prefs.set('safe', 1); } Hud.begin({ run, dead: true, route: { num: 'Dead run' }, dir: { to: a.to.n }, trip: null, v: {}, haz: app.ds.hazards, bus: app.bus, practice, contact: app.ds.settings.contact, onend: () => go('dead', { ...a, fitted: false }, true), onnext: a.to.num && a.to.kind === 'start' ? { t: `Open the ${a.to.num}`, f: () => { Hud.end(false); go('ready', { num: a.to.num, dir: a.to.dir }, true); } } : null }); };
+  const start = async practice => { if (!practice && !prefs.get('safe')) { const { ask } = await import('./ui.js'); if (!await ask('Before you set off', 'Fix the phone or tablet in its cradle and set the route while parked. Road signs, closures and your training always come before this app.', 'I understand')) return; prefs.set('safe', 1); } Hud.begin({ run, dead: true, route: { num: 'Dead run' }, dir: { to: a.to.n }, trip: null, v: {}, haz: app.ds.hazards, cams: app.ds.cams, bus: app.bus, practice, contact: app.ds.settings.contact, onend: () => go('dead', { ...a, fitted: false }, true), onnext: a.to.num && a.to.kind === 'start' ? { t: `Open the ${a.to.num}`, f: () => { Hud.end(false); go('ready', { num: a.to.num, dir: a.to.dir }, true); } } : null }); };
   action('Start', () => start(false), h('button', { class: 'prac', onclick: () => start(true) }, icon('eye', 26), h('span', {}, 'Practise')));
-  M.setData('route', M.lineFc(w.line.pts)); M.setData('stops', M.stopsFc(run)); M.setData('signs', M.signsFc(app.ds.hazards, app.bus)); if (clearView(panel) && !a.fitted) M.fit(w.line.bounds(), innerWidth >= 900 ? 60 : 24, { duration: 700 }); a.fitted = true;
+  M.setData('route', M.lineFc(w.line.pts)); M.setData('stops', M.stopsFc(run)); M.setData('signs', M.signsFc(app.ds.hazards.concat(app.ds.cams || []), app.bus)); if (clearView(panel) && !a.fitted) M.fit(w.line.bounds(), innerWidth >= 900 ? 60 : 24, { duration: 700 }); a.fitted = true;
 });
 
 // ---- office: work out the usual ones once, so they go out with the routes and need no internet
