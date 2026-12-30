@@ -1,6 +1,6 @@
 // Keeps the whole app on the device so it opens with no signal.
 // Change VERSION whenever any file of the app changes; new route books do not need it.
-const VERSION = 'jmb-19';
+const VERSION = 'jmb-20';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'lib/maplibre-gl.js', 'lib/maplibre-gl.css', 'lib/fflate.js', 'lib/qrcode.js', 'lib/awake.js',
   'js/main.js', 'js/ui.js', 'js/store.js', 'js/data.js', 'js/geo.js', 'js/mvt.js', 'js/tiles.js', 'js/style.js', 'js/signs.js', 'js/mapview.js', 'js/drive.js', 'js/hud.js', 'js/admin.js', 'js/diverts.js', 'js/pull.js', 'js/fleet.js', 'js/load.js', 'js/reroute.js', 'js/voice.js', 'js/deadrun.js', 'js/times.js', 'js/setup.js', 'js/poster.js', 'js/timetable.js', 'js/sync.js',
   'map/starter.bin', 'data/jmb-data.json', 'icons/logo.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',

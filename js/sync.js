@@ -180,7 +180,7 @@ export async function toRoads(T, v) {
 
 // ---- 4. bridges and limits
 const RD = 'motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|service|busway';
-export const query = b => { const x = `(${[b[1], b[0], b[3], b[2]].map(n => n.toFixed(3)).join(',')})`; return `[out:json][timeout:120];(way[highway~"^(${RD})$"][~"^max(height|width|weight|weightrating)(:physical|:hgv)?$"~"."]${x};node[highway=speed_camera]${x};);out tags geom;`; };
+export const query = b => { const x = `(${[b[1], b[0], b[3], b[2]].map(n => n.toFixed(3)).join(',')})`; return `[out:json][timeout:120];(way[highway~"^(${RD})$"][~"^max(height|width|weight|weightrating)(:physical|:hgv)?$"~"."]${x};);out tags geom;node[highway=speed_camera]${x};out;`; };
 // speed cameras: the spots on the map, once each
 export function cameras(els) {
   const out = []; for (const e of els) { const t = e.tags || {}; if (t.highway !== 'speed_camera' || e.lat == null) continue; const m = String(t.maxspeed || '').match(/^(\d+)\s*mph/i), p = [+(+e.lon).toFixed(5), +(+e.lat).toFixed(5)], was = out.find(o => dist(o.p, p) < 45); if (was) { if (!was.v && m) was.v = +m[1]; continue; } out.push({ t: 'c', ...(m ? { v: +m[1] } : {}), k: 'fixed', p, ...(t.name || t.ref ? { n: t.name || t.ref } : {}) }); } return out;
