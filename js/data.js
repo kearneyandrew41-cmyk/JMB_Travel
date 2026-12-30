@@ -66,6 +66,8 @@ export function useChecked(known, num, v, stops) { // stops: [name, lon, lat, , 
   let at = 0; const pts = [], man = [], row = [[stops[0][0], stops[0][1], stops[0][2], 0, stops[0][4]]]; L.forEach((g, i) => { pts.push(...(i ? g.pts.slice(1) : g.pts)); for (const m of g.man) if (at + m[0] > 8) man.push([Math.round(at + m[0]), ...m.slice(1)]); at += g.len; const s = stops[i + 1]; row.push([s[0], s[1], s[2], Math.round(at), s[4]]); });
   Object.assign(v, { line: encode(pts), stops: row, man, fix: L[0].fix }); v.len = Math.round(new Line(decode(v.line)).len); delete v.look; delete v.rough; return true;
 }
+// Places the office calls something else: 42 to Netherton is shown as Wishaw Hospital.
+export function rename(ds) { let n = 0; for (const x of ds.names || []) for (const r of ds.routes) if (r.num === x.num) for (const d of r.dirs) { const put = (o, k) => { const t = o[k] && o[k].replace(new RegExp('\\b' + x.was + '\\b', 'gi'), x.now); if (t && t !== o[k]) { o[k] = t; n++; } }; put(d, 'to'); put(d, 'from'); for (const v of d.vars) put(v, 'name'); } return n; }
 // Short stretches put right by hand, for any route serving a stop: the line leaves at the first point, follows the path and rejoins at the last.
 export function patchLine(ds, v) {
   if (!v.line || !v.stops || v.fix || v.mine || v.div) return false; let hit = false;
@@ -80,11 +82,12 @@ export function patchLine(ds, v) {
 }
 // Bring corrected lines from the sent-out book into unsent work on this device, without touching anything drawn or typed here.
 export function adopt(ds, pub) {
-  const known = checkedLines(pub); let n = 0; if (pub.patches) ds.patches = pub.patches; for (const r of ds.routes) for (const d of r.dirs) for (const v of d.vars) if (patchLine(ds, v)) n++; if (!known.whole.size && !known.legs.size) return n;
+  const known = checkedLines(pub); let n = 0; if (pub.patches) ds.patches = pub.patches; if (pub.names) { ds.names = pub.names; n += rename(ds); } for (const r of ds.routes) for (const d of r.dirs) for (const v of d.vars) if (patchLine(ds, v)) n++; if (!known.whole.size && !known.legs.size) return n;
   const cal = i => { const c = (pub.cals || [])[i] || { m: 127 }; let k = ds.cals.findIndex(x => !x.on && !c.on && x.m === c.m && (x.sch || 0) === (c.sch || 0)); if (k < 0) { ds.cals.push({ m: c.m, ...(c.sch ? { sch: c.sch } : {}) }); k = ds.cals.length - 1; } return k; }, bring = v => ({ ...v, trips: (v.trips || []).map(t => [t[0], t[1], cal(t[2])]) }), own = v => v.mine || v.own || v.div;
   for (const p of pub.routes) {
     const r = ds.routes.find(x => x.num === p.num), dirs = () => p.dirs.map(d => ({ ...d, vars: d.vars.map(bring) })); if (!p.dirs.some(d => d.vars.some(v => v.fix))) continue;
     if (!r) { ds.routes.push({ ...p, dirs: dirs() }); n++; continue; } if (!r.dirs.length) { r.dirs = dirs(); if (p.sample) r.sample = p.sample; n++; continue; }
+    if (p.src === 'admin' && r.src === 'admin' && p.rev && (r.rev || '') < p.rev && !r.dirs.some(d => d.vars.some(own))) { const i = ds.routes.indexOf(r); ds.routes[i] = { ...p, dirs: dirs(), ...(r.hidden ? { hidden: true } : {}) }; n++; continue; }
     if (p.src === 'admin') { for (const d of p.dirs) for (const v of d.vars) { const rd = r.dirs.find(x => x.id === d.id), i = rd ? rd.vars.findIndex(x => x.id === v.id) : -1; if (v.fix && i >= 0 && !own(rd.vars[i]) && (rd.vars[i].fix || '') < v.fix) { rd.vars[i] = bring(v); n++; } } continue; }
     for (const d of r.dirs) for (const v of d.vars) { if (own(v) || !v.line || !v.stops) continue; const was = v.line; if (useChecked(known, r.num, v, v.stops) && v.line !== was) n++; }
   } return n;

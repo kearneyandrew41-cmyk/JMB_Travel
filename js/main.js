@@ -79,13 +79,13 @@ screen('way', ({ num }) => {
 
 // ---- ready to go
 // open on a journey that does the whole route, not a short one that starts or stops half way
-function whole(js, i) { const top = Math.max(...js.map(j => j.v.len || 0)); if ((js[i].v.len || 0) >= top * .75) return i; const k = js.findIndex((j, n) => n >= i && (j.v.len || 0) >= top * .75); return k < 0 ? i : k; }
+function whole(js, i) { const n = new Map(); for (const j of js) n.set(j.v, (n.get(j.v) || 0) + 1); const top = [...n].sort((a, b) => b[1] - a[1] || (b[0].len || 0) - (a[0].len || 0))[0][0].len || 0; if ((js[i].v.len || 0) >= top * .75) return i; const k = js.findIndex((j, n) => n >= i && (j.v.len || 0) >= top * .75); return k < 0 ? i : k; }
 function pickTrip(js, date) { if (!js.length) return -1; const n = new Date(); if (B.iso(date) !== B.iso(n)) return whole(js, 0); const m = n.getHours() * 60 + n.getMinutes(), i = js.findIndex(j => j.start >= m - 12); return whole(js, i < 0 ? js.length - 1 : i); }
 screen('ready', a => {
   const r = R(a.num), dir = r && r.dirs.find(d => d.id === a.dir); if (!dir) return go('home'); const today = new Date(), date = a.date ? B.day0(a.date) : today, js = B.journeys(app.ds, dir, date, r);
   if (a.i == null || a.i >= js.length) { a.i = pickTrip(js, date); a.auto = 1; } const j = a.anyway ? null : js[a.i], v = j ? j.v : a.anyway || B.usual(dir, date); prefs.set('last', { num: r.num, dir: dir.id });
   const run = prepare(v), haz = onRoute(run, app.ds.hazards).filter(x => check(x, app.bus) !== 'na'), isToday = B.iso(date) === B.iso(today), again = o => { if (o.i != null) a.auto = 0; Object.assign(a, o); render(true); };
-  const dest = /^To /.test(v.name) ? v.name.slice(3) : dir.to; blind(dest, j ? `Leaves ${B.hm(j.start)}${/^From /.test(v.name) ? ' f' + v.name.slice(1) : ''}` : 'from ' + dir.from, r.num);
+  const dest = v.dest ? v.dest : /^To /.test(v.name) ? v.name.slice(3) : dir.to; blind(dest, j ? `Leaves ${B.hm(j.start)}${/^From /.test(v.name) ? ' f' + v.name.slice(1) : ''}` : 'from ' + dir.from, r.num);
   const box = h('div', { class: 'pad ready' }); panel.append(box); const out = [];
   for (const n of B.noticesFor(app.ds, r.num, date)) if (n.routes && n.routes.length) out.push(h('div', { class: 'note warn flat' }, icon('warn', 26), h('span', {}, n.text)));
   if (v.div) out.push(h('div', { class: 'note warn flat' }, icon('warn', 26), h('span', {}, h('b', {}, 'Diversion. '), `${v.div.why || 'The route has changed for now'}${v.div.to ? ', until ' + B.day0(v.div.to).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : ''}.`, (() => { const b0 = dir.vars.find(x => x.id === v.div.of), have = new Set((v.stops || []).map(s => s[4] || s[0])), gone = b0 ? (b0.stops || []).filter(s => !have.has(s[4] || s[0])).map(s => s[0]) : []; return gone.length ? ` Stops missed: ${gone.join('; ')}.` : ''; })())));

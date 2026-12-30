@@ -5,7 +5,7 @@
 // It runs on the admin's own phone or computer; drivers only ever download the finished book.
 import { decode, encode, simplify, dist, Line, turn, bearing } from './geo.js';
 import { metres, tonnes } from './signs.js';
-import { iso, signature, checkedLines, useChecked, patchLine } from './data.js';
+import { iso, signature, checkedLines, useChecked, patchLine, rename } from './data.js';
 
 export const OPERATOR = 'NJMT'; // JMB Travel's national operator code
 const API = 'https://bustimes.org/api/', VALHALLA = 'https://valhalla1.openstreetmap.de/', OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -218,6 +218,6 @@ export function merge(old, neu, today = new Date()) {
 export async function build(T, old, area) {
   const data = await pull(T), neu = arrange(data), vars = neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars)), num = new Map(neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars.map(v => [v, r.num])))), known = checkedLines(old); let n = 0;
   for (const v of vars) { T.log(.6 + .34 * n / vars.length, `Putting routes on the map: ${n + 1} of ${vars.length}`); const lines = old.routes.flatMap(r => r.dirs.flatMap(d => d.vars)).filter(o => o.sig && o.sig === v.sig && o.line && !o.rough && !o.div), keep = lines.find(o => o.fix) || lines[0]; if (keep) { v.line = keep.line; v.len = keep.len; v.stops = keep.stops; if (keep.man) v.man = keep.man; if (keep.look) v.look = keep.look; if (keep.fix) v.fix = keep.fix; if (keep.bent) v.bent = keep.bent; delete v.raw; } else if (useChecked(known, num.get(v), v, v.raw.stops.map(s => [s.n, +s.p[0].toFixed(5), +s.p[1].toFixed(5), 0, s.c]))) delete v.raw; else await toRoads(T, v); patchLine(old, v); n++; }
-  const ds = merge(old, neu, T.today), haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(haz) : old.hazards || []; ds.built = new Date().toISOString(); T.log(1, 'Done');
+  const ds = merge(old, neu, T.today); rename(ds); const haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(haz) : old.hazards || []; ds.built = new Date().toISOString(); T.log(1, 'Done');
   return { ds, summary: { routes: neu.routes.length, versions: vars.length, journeys: data.trips.length, limits: haz ? haz.length : null, changes: neu.routes.filter(r => r.next).map(r => `${r.num}, from ${new Date(r.next + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`), kept: ds.routes.filter(r => neu.routes.some(n => n.num === r.num && n.dirs.length) && r.dirs.some(d => d.vars.some(v => v.own && (!v.to || v.to >= iso(T.today))))).map(r => r.num), rough: ds.routes.flatMap(r => r.dirs.flatMap(d => d.vars.filter(v => v.rough || v.look).map(v => `${r.num} to ${d.to}: ${v.name}`))) } };
 }
