@@ -67,13 +67,14 @@ export function useChecked(known, num, v, stops) { // stops: [name, lon, lat, , 
   Object.assign(v, { line: encode(pts), stops: row, man, fix: L[0].fix }); v.len = Math.round(new Line(decode(v.line)).len); delete v.look; delete v.rough; return true;
 }
 // Places the office calls something else: 42 to Netherton is shown as Wishaw Hospital.
-export function rename(ds) { let n = 0; for (const x of ds.names || []) for (const r of ds.routes) if (r.num === x.num) for (const d of r.dirs) { const put = (o, k) => { const t = o[k] && o[k].replace(new RegExp('\\b' + x.was + '\\b', 'gi'), x.now); if (t && t !== o[k]) { o[k] = t; n++; } }; put(d, 'to'); put(d, 'from'); for (const v of d.vars) put(v, 'name'); } return n; }
+export function rename(ds) { let n = 0; for (const x of ds.names || []) for (const r of ds.routes) if (r.num === x.num) for (const d of r.dirs) { if (x.stop) { for (const v of d.vars) for (const s of v.stops || []) if (s[4] === x.stop && s[0] !== x.now) { s[0] = x.now; n++; } continue; } const put = (o, k) => { const t = o[k] && o[k].replace(new RegExp('\\b' + x.was + '\\b', 'gi'), x.now); if (t && t !== o[k]) { o[k] = t; n++; } }; put(d, 'to'); put(d, 'from'); for (const v of d.vars) put(v, 'name'); } return n; }
 // Short stretches put right by hand, for any route serving a stop: the line leaves at the first point, follows the path and rejoins at the last.
 export function patchLine(ds, v) {
   if (!v.line || !v.stops || v.fix || v.mine || v.div) return false; let hit = false;
   for (const p of ds.patches || []) {
-    if ((v.bent || []).includes(p.id) || !v.stops.some(s => s[4] === p.stop)) continue; const near = v.stops.find(s => s[4] === p.stop)[3], l = new Line(decode(v.line)), a = l.nearest(p.path[0], Math.max(0, near - 250), Math.min(l.len, near + 250)); if (a.d > 20) continue;
-    const b = l.nearest(p.path[p.path.length - 1], a.s, Math.min(l.len, a.s + 400)); if (b.d > 20 || b.s - a.s < 20) continue;
+    if ((v.bent || []).includes(p.id) || !v.stops.some(s => s[4] === p.stop) || p.last && v.stops.at(-1)[4] !== p.stop) continue; // last: only journeys that finish there
+    const near = v.stops.find(s => s[4] === p.stop)[3], l = new Line(decode(v.line)), a = l.nearest(p.path[0], Math.max(0, near - 250), Math.min(l.len, near + 250)); if (a.d > 20) continue;
+    const b = p.last ? { s: l.len, d: 0 } : l.nearest(p.path[p.path.length - 1], a.s, Math.min(l.len, a.s + 400)); if (b.d > 20 || b.s - a.s > 400 || b.s - a.s < 20) continue;
     const way = new Line(p.path), add = way.len - (b.s - a.s), pts = [...l.slice(0, a.s).slice(0, -1), ...p.path, ...l.slice(b.s, l.len).slice(1)], put = m => m <= a.s ? m : m >= b.s ? m + add : null;
     v.stops = v.stops.map(s => { const m = s[4] === p.stop ? null : put(s[3]); return [s[0], s[1], s[2], Math.round(m == null ? a.s + way.nearest([s[1], s[2]]).s : m), s[4]]; });
     v.man = [...(v.man || []).filter(m => m[0] < a.s - 12), ...p.man.map(m => [Math.round(a.s + m[0]), ...m.slice(1)]), ...(v.man || []).filter(m => m[0] > b.s + 12).map(m => [Math.round(m[0] + add), ...m.slice(1)])];
