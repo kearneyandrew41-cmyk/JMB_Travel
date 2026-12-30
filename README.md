@@ -21,7 +21,7 @@ Easiest on a computer.
 
 The app arrives with these already in, each with one day's times: X1, X5, 5, 13, 226, 229, 247, 447, and the school runs S1, S2, S3, S6, S11, S12 and S21. **Load all routes** adds every day's times and the rest of the routes. The lines already in the app have been checked, so loading keeps them. The school runs are not in bustimes.org's list for JMB, so they stay as they are.
 
-Still to check: the roads the S21 takes to Cathkin High School, the S12's turn at Benthall Farm and its Tyne Avenue pick-up, and the stop at Clyde Valley High School on the S6. The 447 uses the times it ran to in December 2026 until its January ones go in. The 447A is waiting for its road and times.
+Still to check: the stop at Clyde Valley High School on the S6. The 447 uses the times it ran to in December 2026 until its January ones go in. The 447A is waiting for its road and times.
 
 School runs only show on school days once the holidays are in: **Admin**, **School holidays**.
 
