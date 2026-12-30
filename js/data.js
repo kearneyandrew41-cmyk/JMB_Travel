@@ -1,6 +1,6 @@
 // The route book: what is in it, which journeys run on which day, and getting new copies.
 import { kv } from './store.js';
-import { decode } from './geo.js';
+import { decode, encode, Line } from './geo.js';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const wd = d => (d.getDay() + 6) % 7;
@@ -52,6 +52,31 @@ export const allLines = ds => ds.routes.flatMap(r => r.dirs.flatMap(d => d.vars.
 export function noticesFor(ds, num, date) { const t = iso(date); return (ds.notices || []).filter(n => (!n.from || n.from <= t) && (!n.to || n.to >= t) && (!n.routes || !n.routes.length || !num || n.routes.includes(num))); }
 export function sortRoutes(rs) { const k = r => { const m = r.num.match(/^([A-Z]*)(\d*)(.*)$/i); return [m[1].toUpperCase() === 'X' ? 0 : m[1] ? 2 : 1, +m[2] || 0, m[1] + m[3]]; }; return rs.slice().sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : 1); }); }
 export const signature = codes => { let h = 5381; for (const c of codes.join('>')) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h.toString(36) + codes.length; };
+
+// ---- lines somebody at JMB has checked. They carry `fix`, the day they were put right, and beat any line worked out by the loader.
+export function checkedLines(ds) { // by stop list, and stop to stop for the shorter versions of the same route
+  const whole = new Map(), legs = new Map(); for (const r of ds.routes) for (const d of r.dirs) for (const v of d.vars) {
+    if (!v.fix || !v.line || v.div) continue; const s = v.stops; if (v.sig) whole.set(v.sig, v); const l = new Line(decode(v.line));
+    for (let i = 1; i < s.length; i++) { const k = r.num + '|' + s[i - 1][4] + '>' + s[i][4], a = s[i - 1][3], b = Math.min(s[i][3], l.len); if (!legs.has(k) && b > a) legs.set(k, { pts: l.slice(a, b), len: b - a, fix: v.fix, man: (v.man || []).filter(m => m[0] >= a && m[0] < b).map(m => [m[0] - a, ...m.slice(1)]) }); }
+  } return { whole, legs };
+}
+export function useChecked(known, num, v, stops) { // stops: [name, lon, lat, , code]. True if the line could be made from checked ones
+  const w = known.whole.get(v.sig); if (w) { Object.assign(v, { line: w.line, len: w.len, stops: w.stops, man: w.man || [], fix: w.fix }); delete v.look; delete v.rough; return true; }
+  const L = []; for (let i = 1; i < stops.length; i++) { const g = known.legs.get(num + '|' + stops[i - 1][4] + '>' + stops[i][4]); if (!g) return false; L.push(g); } if (!L.length) return false;
+  let at = 0; const pts = [], man = [], row = [[stops[0][0], stops[0][1], stops[0][2], 0, stops[0][4]]]; L.forEach((g, i) => { pts.push(...(i ? g.pts.slice(1) : g.pts)); for (const m of g.man) if (at + m[0] > 8) man.push([Math.round(at + m[0]), ...m.slice(1)]); at += g.len; const s = stops[i + 1]; row.push([s[0], s[1], s[2], Math.round(at), s[4]]); });
+  Object.assign(v, { line: encode(pts), stops: row, man, fix: L[0].fix }); v.len = Math.round(new Line(decode(v.line)).len); delete v.look; delete v.rough; return true;
+}
+// Bring corrected lines from the sent-out book into unsent work on this device, without touching anything drawn or typed here.
+export function adopt(ds, pub) {
+  const known = checkedLines(pub); let n = 0; if (!known.whole.size && !known.legs.size) return 0;
+  const cal = i => { const c = (pub.cals || [])[i] || { m: 127 }; let k = ds.cals.findIndex(x => !x.on && !c.on && x.m === c.m && (x.sch || 0) === (c.sch || 0)); if (k < 0) { ds.cals.push({ m: c.m, ...(c.sch ? { sch: c.sch } : {}) }); k = ds.cals.length - 1; } return k; }, bring = v => ({ ...v, trips: (v.trips || []).map(t => [t[0], t[1], cal(t[2])]) }), own = v => v.mine || v.own || v.div;
+  for (const p of pub.routes) {
+    const r = ds.routes.find(x => x.num === p.num), dirs = () => p.dirs.map(d => ({ ...d, vars: d.vars.map(bring) })); if (!p.dirs.some(d => d.vars.some(v => v.fix))) continue;
+    if (!r) { ds.routes.push({ ...p, dirs: dirs() }); n++; continue; } if (!r.dirs.length) { r.dirs = dirs(); if (p.sample) r.sample = p.sample; n++; continue; }
+    if (p.src === 'admin') { for (const d of p.dirs) for (const v of d.vars) { const rd = r.dirs.find(x => x.id === d.id), i = rd ? rd.vars.findIndex(x => x.id === v.id) : -1; if (v.fix && i >= 0 && !own(rd.vars[i]) && (rd.vars[i].fix || '') < v.fix) { rd.vars[i] = bring(v); n++; } } continue; }
+    for (const d of r.dirs) for (const v of d.vars) { if (own(v) || !v.line || !v.stops) continue; const was = v.line; if (useChecked(known, r.num, v, v.stops) && v.line !== was) n++; }
+  } return n;
+}
 
 // ---- copies: 'book' is what drivers get, 'draft' is the admin's unsent work on this device
 const HERE = new URL('../data/jmb-data.json', import.meta.url).href;

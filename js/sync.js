@@ -5,7 +5,7 @@
 // It runs on the admin's own phone or computer; drivers only ever download the finished book.
 import { decode, encode, simplify, dist, Line, turn, bearing } from './geo.js';
 import { metres, tonnes } from './signs.js';
-import { iso, signature } from './data.js';
+import { iso, signature, checkedLines, useChecked } from './data.js';
 
 export const OPERATOR = 'NJMT'; // JMB Travel's national operator code
 const API = 'https://bustimes.org/api/', VALHALLA = 'https://valhalla1.openstreetmap.de/', OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -154,10 +154,18 @@ export async function snapPath(T, pts) { return routeVia(T, pts.map(p => ({ p })
 // Only stops close by count: one kilometres away says nothing about which way the bus faces here.
 export const believe = st => st.map((s, i) => { if (s.b == null) return s; const w = [[st[i - 1], s], [s, st[i + 1]]].filter(([a, b]) => { if (!a || !b) return false; const d = dist(a.p, b.p); return d > 25 && d < 900; }).map(([a, b]) => Math.abs(turn(bearing(a.p, b.p), s.b))); return w.length && Math.min(...w) > (w.length === 2 ? 100 : 125) ? { ...s, b: null } : s; });
 // Things a bus rarely does, worth a look by someone who knows the road. stops: [name, lon, lat, metres along]
-export function strange(line, stops) {
-  for (let i = 1; i < stops.length; i++) { const a = stops[i - 1], b = stops[i], along = b[3] - a[3]; if (along > dist([a[1], a[2]], [b[1], b[2]]) * 2.6 + 500) return `Have a look after ${a[0]}. It goes a long way round.`; }
+export function strange(line, stops) { const s = oddBit(line, stops); return s && `Have a look after ${stops[s[0]][0]}. ${s[1]}`; }
+function oddBit(line, stops) { // [number of the stop before it, what is odd]
+  for (let i = 1; i < stops.length; i++) { const a = stops[i - 1], b = stops[i], along = b[3] - a[3]; if (along > dist([a[1], a[2]], [b[1], b[2]]) * 2.6 + 500) return [i - 1, 'It goes a long way round.']; }
   const P = [], H = []; for (let s = 0; s <= line.len; s += 10) { P.push(line.at(s)); H.push(line.heading(s)); }
-  for (let i = 0, run = 0; i < P.length; i += 2) { let hit = false; for (let k = i + 15; k < Math.min(P.length, i + 220) && !hit; k++) hit = Math.abs(P[k][1] - P[i][1]) < 1e-4 && Math.abs(turn(H[k], H[i])) < 25 && dist(P[k], P[i]) < 8; run = hit ? run + 1 : 0; if (run === 5) return `Have a look after ${(stops.filter(x => x[3] <= i * 10).pop() || stops[0])[0]}. It uses the same road twice.`; } return null;
+  for (let i = 0, run = 0; i < P.length; i += 2) { let hit = false; for (let k = i + 15; k < Math.min(P.length, i + 220) && !hit; k++) hit = Math.abs(P[k][1] - P[i][1]) < 1e-4 && Math.abs(turn(H[k], H[i])) < 25 && dist(P[k], P[i]) < 8; run = hit ? run + 1 : 0; if (run === 5) { let k = 0; stops.forEach((x, q) => { if (x[3] <= i * 10) k = q; }); return [k, 'It uses the same road twice.']; } } return null;
+}
+// A stop recorded just past the turning the bus takes can send the line round the block to reach it. (Bellshill town
+// centre did that to the 5.) If leaving out one stop by the odd bit takes the loop away, and the line still goes by that stop, use that.
+async function unloop(T, st, pts, man) {
+  const see = p => { const l = new Line(p), at = placeStops(l, st); return [l, oddBit(l, st.map((s, i) => [s.n, s.p[0], s.p[1], at[i]]))]; }; let [line, odd] = see(pts);
+  for (let go = 0; odd && go < 3; go++) { let best = null; for (let k = Math.max(1, odd[0]); k <= Math.min(st.length - 2, odd[0] + 2); k++) { const r = await routeVia(T, st.filter((_, i) => i !== k)); if (!r) continue; const m = readTrip(r), l = new Line(m.pts); if (l.len < line.len - 120 && l.nearest(st[k].p).d < 45 && (!best || l.len < best.l.len)) best = { m, l }; } if (!best) break; pts = best.m.pts; man = best.m.man; [line, odd] = see(pts); }
+  return { pts, man };
 }
 export async function toRoads(T, v) {
   const st = believe(v.raw.stops), tr = v.raw.tracks, have = tr.filter(Boolean).length; let pts = null;
@@ -166,7 +174,7 @@ export async function toRoads(T, v) {
     const slim = dense(simplify(pts, 2)), r = await road(T, 'trace_route', { ...COSTING, encoded_polyline: encode(slim, 6), shape_match: 'map_snap', trace_options: { search_radius: 35, gps_accuracy: 12 }, directions_type: 'maneuvers' });
     if (r && r.trip) { const m = readTrip(r.trip), a = new Line(pts), b = new Line(m.pts); let off = 0; for (let s = 0; s < a.len; s += 150) off = Math.max(off, b.nearest(a.at(s)).d); if (Math.abs(a.len - b.len) < a.len * .03 + 120 && off < 60) return finish(v, m.pts, m.man); } return finish(v, pts, null);
   }
-  const r = await routeVia(T, st); if (r) { const m = readTrip(r), len = new Line(m.pts).len, crow = st.reduce((n, s, i) => i ? n + dist(st[i - 1].p, s.p) : 0, 0); if (len < crow * 2.2 + 800) return finish(v, m.pts, m.man); v.rough = 'Check this one: the roads between stops look too long.'; return finish(v, m.pts, m.man); }
+  const r = await routeVia(T, st); if (r) { const m0 = readTrip(r), m = await unloop(T, st, m0.pts, m0.man), len = new Line(m.pts).len, crow = st.reduce((n, s, i) => i ? n + dist(st[i - 1].p, s.p) : 0, 0); if (len < crow * 2.2 + 800) return finish(v, m.pts, m.man); v.rough = 'Check this one: the roads between stops look too long.'; return finish(v, m.pts, m.man); }
   v.rough = 'Straight lines between stops. Redraw it in Admin.'; return finish(v, st.map(s => s.p), null);
 }
 
@@ -208,8 +216,8 @@ export function merge(old, neu, today = new Date()) {
   return { ...old, routes: out, cals: neu.cals, from: neu.from };
 }
 export async function build(T, old, area) {
-  const data = await pull(T), neu = arrange(data), vars = neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars)); let n = 0;
-  for (const v of vars) { T.log(.6 + .34 * n / vars.length, `Putting routes on the map: ${n + 1} of ${vars.length}`); const keep = old.routes.flatMap(r => r.dirs.flatMap(d => d.vars)).find(o => o.sig && o.sig === v.sig && o.line && !o.rough && !o.div); if (keep) { v.line = keep.line; v.len = keep.len; v.stops = keep.stops; if (keep.man) v.man = keep.man; if (keep.look) v.look = keep.look; delete v.raw; } else await toRoads(T, v); n++; }
+  const data = await pull(T), neu = arrange(data), vars = neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars)), num = new Map(neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars.map(v => [v, r.num])))), known = checkedLines(old); let n = 0;
+  for (const v of vars) { T.log(.6 + .34 * n / vars.length, `Putting routes on the map: ${n + 1} of ${vars.length}`); const lines = old.routes.flatMap(r => r.dirs.flatMap(d => d.vars)).filter(o => o.sig && o.sig === v.sig && o.line && !o.rough && !o.div), keep = lines.find(o => o.fix) || lines[0]; if (keep) { v.line = keep.line; v.len = keep.len; v.stops = keep.stops; if (keep.man) v.man = keep.man; if (keep.look) v.look = keep.look; if (keep.fix) v.fix = keep.fix; delete v.raw; } else if (useChecked(known, num.get(v), v, v.raw.stops.map(s => [s.n, +s.p[0].toFixed(5), +s.p[1].toFixed(5), 0, s.c]))) delete v.raw; else await toRoads(T, v); n++; }
   const ds = merge(old, neu, T.today), haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(haz) : old.hazards || []; ds.built = new Date().toISOString(); T.log(1, 'Done');
   return { ds, summary: { routes: neu.routes.length, versions: vars.length, journeys: data.trips.length, limits: haz ? haz.length : null, changes: neu.routes.filter(r => r.next).map(r => `${r.num}, from ${new Date(r.next + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`), kept: ds.routes.filter(r => neu.routes.some(n => n.num === r.num && n.dirs.length) && r.dirs.some(d => d.vars.some(v => v.own && (!v.to || v.to >= iso(T.today))))).map(r => r.num), rough: ds.routes.flatMap(r => r.dirs.flatMap(d => d.vars.filter(v => v.rough || v.look).map(v => `${r.num} to ${d.to}: ${v.name}`))) } };
 }
