@@ -9,12 +9,12 @@ export const KIND = { h: 'Low bridge', w: 'Narrow road', g: 'Weight limit' };
 
 // Can this bus get through? 'no' = over the limit, 'tight' = inside the margin, 'ok' = clear, 'na' = lorries only
 export function check(hz, bus) {
-  if (hz.t === 'g') return hz.hgv ? 'na' : bus.t > hz.v ? 'no' : bus.t > hz.v - 0.5 ? 'tight' : 'ok';
+  if (hz.t === 'g') return hz.hgv || hz.soft ? 'na' : bus.t > hz.v ? 'no' : bus.t > hz.v - 0.5 ? 'tight' : 'ok';
   const need = hz.t === 'h' ? bus.h : bus.w, gap = hz.v - need;
   return gap <= 0 ? 'no' : gap < (hz.t === 'h' ? 0.15 : 0.1) ? 'tight' : 'ok';
 }
 export function label(hz) {
-  if (hz.t === 'g') return `${+hz.v.toFixed(1)} tonnes${hz.hgv ? ' (lorries only)' : ''}`;
+  if (hz.t === 'g') return `${+hz.v.toFixed(1)} tonnes${hz.hgv ? ' (lorries only)' : hz.soft ? ' (lorry limit)' : ''}`;
   return `${hz.o || ftin(hz.v)} (${hz.v.toFixed(1)} m)`;
 }
 

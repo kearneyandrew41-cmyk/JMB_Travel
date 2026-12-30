@@ -105,6 +105,8 @@ export class Line {
   }
 }
 
+// Road planners sometimes say turn round on a kink in a bus station. Only true if the line really comes back on itself there.
+export function doublesBack(l, m) { for (let s = Math.max(0, m - 30); s < Math.min(l.len, m + 30); s += 4) if (Math.abs(turn(l.heading(Math.min(l.len, s + 8), 0, 6), l.heading(Math.max(0, s - 8), 6, 0))) > 135) return true; return false; }
 // Work out the turns from the shape of the line alone. Used for routes that were drawn, recorded or imported.
 // Returns [metres along, kind, road name] rows: l r (turn), sl sr (bear), hl hr (sharp), u, rl rs rr ru (roundabouts)
 export function findTurns(line) {

@@ -3,9 +3,9 @@
 //   FOSSGIS Valhalla  - puts each version of a route on the right roads for a bus, with turn names
 //   OpenStreetMap     - height, width and weight limits
 // It runs on the admin's own phone or computer; drivers only ever download the finished book.
-import { decode, encode, simplify, dist, Line, turn, bearing } from './geo.js';
+import { decode, encode, simplify, dist, Line, turn, bearing, doublesBack } from './geo.js';
 import { metres, tonnes } from './signs.js';
-import { iso, signature, checkedLines, useChecked, patchLine, rename, strip } from './data.js';
+import { iso, signature, checkedLines, useChecked, patchLine, rename, strip, unbinned } from './data.js';
 
 export const OPERATOR = 'NJMT'; // JMB Travel's national operator code
 export const VALHALLA = 'https://valhalla1.openstreetmap.de/'; const API = 'https://bustimes.org/api/', OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -139,7 +139,7 @@ export function finish(v, pts, man) {
   const slim = simplify(pts, 1.2), full = new Line(pts), line = new Line(slim), k = line.len / (full.len || 1), raw = v.raw.stops, at = placeStops(line, raw);
   v.line = encode(slim); v.len = Math.round(new Line(decode(v.line)).len); v.stops = raw.map((s, i) => [s.n, +s.p[0].toFixed(5), +s.p[1].toFixed(5), Math.round(at[i]), s.c]);
   const o = strange(line, v.stops); if (o) v.look = o;
-  if (man) { const m = man.filter(x => x[0] * k > 8 && x[0] * k < line.len - 4).map(x => [Math.round(x[0] * k), x[1], x[2] || '', ...(x[3] ? [x[3]] : [])]); v.man = m; } delete v.raw; return v;
+  if (man) { const m = man.filter(x => x[0] * k > 8 && x[0] * k < line.len - 4 && (x[1] !== 'u' || doublesBack(line, x[0] * k))).map(x => [Math.round(x[0] * k), x[1], x[2] || '', ...(x[3] ? [x[3]] : [])]); v.man = m; } delete v.raw; return v;
 }
 const dense = (pts, gap = 90) => pts.flatMap((p, i) => { if (!i) return [p]; const a = pts[i - 1], n = Math.floor(dist(a, p) / gap), o = []; for (let k = 1; k <= n; k++) o.push([a[0] + (p[0] - a[0]) * k / (n + 1), a[1] + (p[1] - a[1]) * k / (n + 1)]); o.push(p); return o; }); // long straights need points in between for the matching
 async function routeVia(T, stops, opt = {}) { // stop to stop on roads a bus may use
@@ -187,9 +187,11 @@ export function limits(els) {
     const t = e.tags || {}, g = (e.geometry || []).filter(Boolean).map(p => [p.lon, p.lat]); if (!g.length || /^(parking_aisle|driveway|drive-through|alley)$/.test(t.service || '') || /^(private|no)$/.test(t.access || '') && !/yes|designated/.test((t.bus || '') + (t.psv || ''))) continue;
     const l = new Line(g), mid = g.length > 1 ? l.at(l.len / 2) : g[0], b = g.length > 1 ? Math.round(l.heading(l.len / 2, 15, 15)) : null, n = t.name || t.ref || '', add = (k, v, o, x = {}) => raw.push({ t: k, v: +v.toFixed(2), ...(o ? { o } : {}), p: mid.map(c => +c.toFixed(5)), ...(b != null ? { b } : {}), ...(n ? { n } : {}), ...(t.highway === 'service' ? { minor: 1 } : {}), ...x });
     const h = metres(t.maxheight) || metres(t['maxheight:physical']); if (h && h.v >= 1.5 && h.v < 7) add('h', h.v, h.o); const w = metres(t.maxwidth) || metres(t['maxwidth:physical']); if (w && w.v >= 1.2 && w.v < 6) add('w', w.v, w.o);
-    const all = tonnes(t.maxweight) || tonnes(t.maxweightrating), hgv = tonnes(t['maxweight:hgv']) || tonnes(t['maxweightrating:hgv']); if (all && all < 45) add('g', all, null, Math.abs(all - 7.5) < .01 && !/bridge/.test(t.bridge ? 'bridge' : '') && t.hgv === 'no' ? { hgv: 1 } : {}); else if (hgv && hgv < 45) add('g', hgv, null, { hgv: 1 });
+    const all = tonnes(t.maxweight) || tonnes(t.maxweightrating), hgv = tonnes(t['maxweight:hgv']) || tonnes(t['maxweightrating:hgv']); const psv = tonnes(t['maxweight:bus']) || tonnes(t['maxweight:psv']), bridge = (t.bridge && t.bridge !== 'no') || /\bbridge\b/i.test(n);
+    // Two signs look alike in the data. The lorry one is there for the neighbours and does not count for a bus; the weak bridge one counts for everybody. Only a bridge gets the second kind.
+    if (psv && psv < 45) add('g', psv, null, { br: 1 }); else if (all && all < 45) add('g', all, null, /yes|designated/.test((t.bus || '') + (t.psv || '')) || (!bridge && t.hgv === 'no') ? { hgv: 1 } : bridge ? { br: 1 } : { soft: 1 }); else if (hgv && hgv < 45) add('g', hgv, null, { hgv: 1 });
   }
-  const out = []; for (const h of raw.sort((a, b) => a.v - b.v)) { if (out.some(o => o.t === h.t && Math.abs(o.v - h.v) < .06 && !!o.hgv === !!h.hgv && dist(o.p, h.p) < 45 && (o.b == null || h.b == null || Math.min(Math.abs(turn(o.b, h.b)), 180 - Math.abs(turn(o.b, h.b))) < 35))) continue; out.push(h); } return out;
+  const out = []; for (const h of raw.sort((a, b) => a.v - b.v)) { if (out.some(o => o.t === h.t && Math.abs(o.v - h.v) < .06 && !!o.hgv === !!h.hgv && !!o.br === !!h.br && dist(o.p, h.p) < 45 && (o.b == null || h.b == null || Math.min(Math.abs(turn(o.b, h.b)), 180 - Math.abs(turn(o.b, h.b))) < 35))) continue; out.push(h); } return out;
 }
 export async function pullLimits(T, box) {
   T.log(.95, 'Finding low bridges, width and weight limits');
@@ -219,6 +221,6 @@ export async function build(T, old, area) {
   strip(old); // diverted copies are made again afterwards
   const data = await pull(T), neu = arrange(data), vars = neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars)), num = new Map(neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars.map(v => [v, r.num])))), known = checkedLines(old); let n = 0;
   for (const v of vars) { T.log(.6 + .34 * n / vars.length, `Putting routes on the map: ${n + 1} of ${vars.length}`); const lines = old.routes.flatMap(r => r.dirs.flatMap(d => d.vars)).filter(o => o.sig && o.sig === v.sig && o.line && !o.rough && !o.div), keep = lines.find(o => o.fix) || lines[0]; if (keep) { v.line = keep.line; v.len = keep.len; v.stops = keep.stops; if (keep.man) v.man = keep.man; if (keep.look) v.look = keep.look; if (keep.fix) v.fix = keep.fix; if (keep.bent) v.bent = keep.bent; delete v.raw; } else if (useChecked(known, num.get(v), v, v.raw.stops.map(s => [s.n, +s.p[0].toFixed(5), +s.p[1].toFixed(5), 0, s.c]))) delete v.raw; else await toRoads(T, v); patchLine(old, v); n++; }
-  const ds = merge(old, neu, T.today); rename(ds); const haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(haz) : old.hazards || []; ds.built = new Date().toISOString(); T.log(1, 'Done');
+  const ds = merge(old, neu, T.today); rename(ds); const haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(unbinned(old, haz)) : old.hazards || []; ds.built = new Date().toISOString(); T.log(1, 'Done');
   return { ds, summary: { routes: neu.routes.length, versions: vars.length, journeys: data.trips.length, limits: haz ? haz.length : null, changes: neu.routes.filter(r => r.next).map(r => `${r.num}, from ${new Date(r.next + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`), kept: ds.routes.filter(r => neu.routes.some(n => n.num === r.num && n.dirs.length) && r.dirs.some(d => d.vars.some(v => v.own && (!v.to || v.to >= iso(T.today))))).map(r => r.num), rough: ds.routes.flatMap(r => r.dirs.flatMap(d => d.vars.filter(v => v.rough || v.look).map(v => `${r.num} to ${d.to}: ${v.name}`))) } };
 }

@@ -78,7 +78,7 @@ export function patchLine(ds, v) {
     const near = v.stops.find(s => s[4] === p.stop)[3], l = new Line(decode(v.line)), a = l.nearest(p.path[0], Math.max(0, near - 250), Math.min(l.len, near + 250)); if (a.d > 20) continue;
     const b = p.last ? { s: l.len, d: 0 } : l.nearest(p.path[p.path.length - 1], a.s, Math.min(l.len, a.s + 400)); if (b.d > 20 || b.s - a.s > 400 || b.s - a.s < 20) continue;
     const way = new Line(p.path), add = way.len - (b.s - a.s), pts = [...l.slice(0, a.s).slice(0, -1), ...p.path, ...l.slice(b.s, l.len).slice(1)], put = m => m <= a.s ? m : m >= b.s ? m + add : null;
-    v.stops = v.stops.map(s => { const m = s[4] === p.stop ? null : put(s[3]); return [s[0], s[1], s[2], Math.round(m == null ? a.s + way.nearest([s[1], s[2]]).s : m), s[4]]; });
+    v.stops = v.stops.map(s => { const m = s[4] === p.stop ? null : put(s[3]); return [s[0], s[1], s[2], Math.round(m == null ? a.s + (p.at != null && s[4] === p.stop ? p.at : way.nearest([s[1], s[2]]).s) : m), s[4]]; });
     v.man = [...(v.man || []).filter(m => m[0] < a.s - 12), ...p.man.map(m => [Math.round(a.s + m[0]), ...m.slice(1)]), ...(v.man || []).filter(m => m[0] > b.s + 12).map(m => [Math.round(m[0] + add), ...m.slice(1)])];
     v.line = encode(pts); v.len = Math.round(new Line(decode(v.line)).len); v.bent = [...(v.bent || []), p.id]; delete v.look; hit = true;
   } return hit;
@@ -96,8 +96,17 @@ export function bend(v, p) {
   const own = v.man || findTurns(l).map(t => [Math.round(t[0]), t[1], t[2] || '']), mid = p.man ? p.man.map(m => [Math.round(a.s + m[0]), ...m.slice(1)]) : findTurns(n).filter(t => t[0] > a.s - 15 && t[0] < a.s + way.len + 15).map(t => [Math.round(t[0]), t[1], t[2] || '']);
   return { line, len: Math.round(n.len), stops, man: [...own.filter(m => m[0] < a.s - 15), ...mid, ...own.filter(m => m[0] > b.s + 15).map(m => [Math.round(m[0] + add), ...m.slice(1)])], a: Math.round(a.s), b: Math.round(a.s + way.len), missed };
 }
+// ---- weight limits. A limit with no bridge under it is the lorry sign, so it is no reason to warn a bus. The planner still keeps off those
+// roads if it can, in case one is a weak bridge nobody has marked, unless JMB's own routes already go down them.
+export function settle(ds) {
+  const soft = []; for (const h of ds.hazards || []) { if (h.t !== 'g' || h.mine || h.hgv) continue; if (!h.br && !h.soft) { if (/\bbridge\b/i.test(h.n || '')) h.br = 1; else h.soft = 1; } if (h.soft) { delete h.ours; soft.push(h); } } if (!soft.length) return;
+  for (const r of ds.routes) for (const d of r.dirs) for (const v of d.vars) { if (!v.line || v.auto) continue; let l = null, b = null; for (const h of soft) { if (h.ours) continue; if (!l) { l = new Line(decode(v.line)); b = l.bounds(); } if (h.p[0] < b[0] - .001 || h.p[0] > b[2] + .001 || h.p[1] < b[1] - .001 || h.p[1] > b[3] + .001) continue; const q = l.nearest(h.p); if (q.d < 15 && (h.b == null || Math.abs(Math.sin((l.heading(q.s, 12, 12) - h.b) * Math.PI / 180)) < .62)) h.ours = 1; } }
+}
+// signs the office has taken off or corrected stay that way when the list is fetched again
+export const bin = (ds, h) => { if (!h.mine) ds.binned = (ds.binned || []).concat([[h.t, h.p[0], h.p[1]]]); };
+export const unbinned = (ds, list) => { const g = ds.binned || []; return g.length ? list.filter(h => !g.some(q => q[0] === h.t && dist([q[1], q[2]], h.p) < 30)) : list; };
 export function applyDivs(ds, today = iso(new Date())) {
-  strip(ds); let n = 0; for (const p of ds.divs || []) { if (p.to && p.to < today) continue; for (const r of ds.routes) if (p.nums.includes(r.num)) for (const d of r.dirs) for (const v of d.vars.slice()) { const x = bend(v, p); if (!x) continue; d.vars.push({ id: `${v.id}~${p.id}`, auto: p.id, name: 'Diversion: ' + v.name, note: '', prof: [], trips: [], line: x.line, len: x.len, stops: x.stops, man: x.man, div: { of: v.id, from: p.from, to: p.to || '', why: p.why || '', ...(p.note ? { note: p.note } : {}), a: x.a, b: x.b } }); n++; } } return n;
+  strip(ds); settle(ds); let n = 0; for (const p of ds.divs || []) { if (p.to && p.to < today) continue; for (const r of ds.routes) if (p.nums.includes(r.num)) for (const d of r.dirs) for (const v of d.vars.slice()) { const x = bend(v, p); if (!x) continue; d.vars.push({ id: `${v.id}~${p.id}`, auto: p.id, name: 'Diversion: ' + v.name, note: '', prof: [], trips: [], line: x.line, len: x.len, stops: x.stops, man: x.man, div: { of: v.id, from: p.from, to: p.to || '', why: p.why || '', ...(p.note ? { note: p.note } : {}), a: x.a, b: x.b } }); n++; } } return n;
 }
 // what the front page shows: diversions in place today, then the ones coming up
 export function board(ds, today = iso(new Date()), ahead = 30) {
