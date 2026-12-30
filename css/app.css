@@ -46,6 +46,7 @@ section.pad{border-top:2px solid var(--rule);padding-block:16px}
 
 /* route plates: the slanted panel from the side of the bus */
 .plate{--a:var(--forest);--s1:#dbe894;--s2:var(--lime);display:inline-grid;place-items:center;flex:none;width:92px;height:54px;color:#fff;clip-path:polygon(17px 0,100% 0,calc(100% - 17px) 100%,0 100%);background:linear-gradient(107.500deg,var(--s1) 0 13px,var(--s2) 13.500px 21px,var(--a) 21.500px)}
+.plate:not(.fast){background:linear-gradient(107.500deg,var(--s2) 0 19px,#ff7a00 19.400px 23.600px,var(--a) 24px)}.plate.sm:not(.fast){background:linear-gradient(107.500deg,var(--s2) 0 14.500px,#ff7a00 14.900px 18.300px,var(--a) 18.700px)}
 .plate.fast{--a:var(--purple);--s1:var(--blush);--s2:var(--pink)}
 .plate b{font:italic 900 1.8rem/1 var(--show);padding-left:9px}.plate.long b{font-size:1.45rem}.plate.sm{width:74px;height:42px;clip-path:polygon(13px 0,100% 0,calc(100% - 13px) 100%,0 100%)}.plate.sm b{font-size:1.25rem}
 .route{display:flex;align-items:center;gap:12px;width:100%;padding:11px 14px 11px 12px;border-bottom:2px solid var(--rule);min-height:78px;background:var(--bg)}
