@@ -47,5 +47,5 @@ export const seg = (name, opts, val, on) => { const w = h('div', { class: 'seg',
 export const field = (label, el, hint) => { el.id = el.id || 'f' + Math.random().toString(36).slice(2, 8); return h('div', { class: 'field' }, h('label', { for: el.id }, label), el, hint ? h('small', {}, hint) : null); };
 export function download(name, text, type = 'application/json') { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 // routes run for SPT carry an orange streak; everything else is JMB's own and stays in JMB colours
-const SPT = new Set(['13', '19A', '31B', '93', '193', '147', '226', '229', '247', '329', '399', '447', '447A']);
+const SPT = new Set(['13', '19A', '31B', '93', '193', '147', '226', '247', '329', '399', '447', '447A']);
 export const plate = (num, cls = '') => h('span', { class: `plate ${/^x/i.test(num) ? 'fast' : SPT.has(String(num).toUpperCase()) ? 'spt' : ''} ${String(num).length > 3 ? 'long' : ''} ${cls}` }, h('b', {}, num));

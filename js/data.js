@@ -105,8 +105,10 @@ export function settle(ds) {
 // signs the office has taken off or corrected stay that way when the list is fetched again
 export const bin = (ds, h) => { if (!h.mine) ds.binned = (ds.binned || []).concat([[h.t, h.p[0], h.p[1]]]); };
 export const unbinned = (ds, list) => { const g = ds.binned || []; return g.length ? list.filter(h => !g.some(q => q[0] === h.t && dist([q[1], q[2]], h.p) < 30)) : list; };
+// a diversion can hold both directions: the first is written straight on it, the way back goes in more
+export const waysOf = p => [...(p.path ? [p] : []), ...(p.more || [])];
 export function applyDivs(ds, today = iso(new Date())) {
-  strip(ds); settle(ds); let n = 0; for (const p of ds.divs || []) { if (p.to && p.to < today) continue; for (const r of ds.routes) if (p.nums.includes(r.num)) for (const d of r.dirs) for (const v of d.vars.slice()) { const x = bend(v, p); if (!x) continue; d.vars.push({ id: `${v.id}~${p.id}`, auto: p.id, name: 'Diversion: ' + v.name, note: '', prof: [], trips: [], line: x.line, len: x.len, stops: x.stops, man: x.man, div: { of: v.id, from: p.from, to: p.to || '', why: p.why || '', ...(p.note ? { note: p.note } : {}), a: x.a, b: x.b } }); n++; } } return n;
+  strip(ds); settle(ds); let n = 0; for (const p of ds.divs || []) { if (p.to && p.to < today) continue; for (const r of ds.routes) if (p.nums.includes(r.num)) for (const d of r.dirs) for (const v of d.vars.slice()) { let x = null, way = 0; for (const w of waysOf(p)) { x = bend(v, w); if (x) break; way++; } if (!x) continue; d.vars.push({ id: `${v.id}~${p.id}`, auto: p.id, name: 'Diversion: ' + v.name, note: '', prof: [], trips: [], line: x.line, len: x.len, stops: x.stops, man: x.man, div: { of: v.id, from: p.from, to: p.to || '', why: p.why || '', ...(p.note ? { note: p.note } : {}), way, a: x.a, b: x.b } }); n++; } } return n;
 }
 // what the front page shows: diversions in place today, then the ones coming up
 export function board(ds, today = iso(new Date()), ahead = 30) {
@@ -116,8 +118,8 @@ export function board(ds, today = iso(new Date()), ahead = 30) {
 }
 // what is different between a normal line and one drawn over it: the new roads, and how much of the old line they replace
 export function changed(base, line) {
-  const walk = back => { let q = back ? base.len : 0; const L = line.len; for (let k = 0; k < L; k += 4) { const p = line.at(back ? L - k : k), z = back ? base.nearest(p, q - 60, q + 15) : base.nearest(p, q - 15, q + 60); if (z.d > 7) return [back ? L - k : k, q]; q = z.s; } return null; };
-  const f = walk(false), t = walk(true); if (!f || !t) return null; const s = Math.max(0, f[0] - 110), e = Math.min(line.len, t[0] + 25); if (e - s < 20) return null; const path = line.slice(s, e).map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]), bs = base.nearest(path[0], f[1] - 150, f[1] + 10).s, be = base.nearest(path[path.length - 1], Math.max(bs, t[1] - 10), t[1] + 60).s; return { path, was: Math.round(be - bs) };
+  const walk = back => { let q = back ? base.len : 0; const L = line.len; for (let k = 0; k < L; k += 4) { const p = line.at(back ? L - k : k), on = r => back ? base.nearest(p, q - r, q + 2) : base.nearest(p, q - 2, q + r), y = on(11), z = y.d < 3 ? y : on(60); /* never back the way it came, or a stretch driven the other way counts as the same road */ if (z.d > 7) return [back ? L - k : k, q]; q = z.s; } return null; };
+  let f = walk(false); const t = walk(true); if (!f || !t) return null; if (t[1] < f[1] + 10) f = [Math.max(0, t[1] - 20), Math.max(0, t[1] - 20)]; /* comes back on before the place it left: the whole loop is part of it */ const s = Math.max(0, f[0] - 110), e = Math.min(line.len, t[0] + 25); if (e - s < 20) return null; const path = line.slice(s, e).map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]), bs = base.nearest(path[0], f[1] - 150, f[1] + 10).s, be = base.nearest(path[path.length - 1], Math.max(bs, t[1] - 10), t[1] + 60).s; return { path, was: Math.round(be - bs), s, e, a: f[1], b: t[1] }; // s and e: where it sits on the new line; a and b: where the old one is left and joined
 }
 // diversions and notices that came with a newer book join the ones on this device
 export function adopt(ds, pub) {

@@ -36,7 +36,7 @@ let leave = null; export const onLeave = f => { leave = f; };
 export function render(keepScroll) {
   if (leave) { const f = leave; leave = null; f(); } const t = stack[stack.length - 1] || { name: 'home' }; document.body.dataset.view = t.name; const y = panel.scrollTop; panel.replaceChildren(); bumper.replaceChildren(); M.depots(app.ds.settings && app.ds.settings.depots); (screens[t.name] || screens.home)(t.arg || {}); panel.scrollTop = keepScroll ? y : 0;
 }
-export const clearMap = () => { for (const k of ['route', 'stops', 'signs', 'network', 'draft', 'draftpts', 'guide', 'turn', 'done', 'ahead', 'arrows']) M.setData(k, null); };
+export const clearMap = () => { for (const k of ['route', 'stops', 'signs', 'network', 'shut', 'draft', 'draftpts', 'guide', 'turn', 'done', 'ahead', 'arrows']) M.setData(k, null); };
 const wide = () => innerWidth >= 900;
 export function clearView(el) { // tell the map what is covering it; false if there is no room to see it
   if (wide()) { M.room(); return true; } const top = blindEl.offsetHeight + 7, r = el && el.getBoundingClientRect(), bottom = Math.max(0, innerHeight - (r ? r.top : innerHeight)); if (innerHeight - top - bottom < 90) { M.room(); return false; } M.room({ top, bottom }); return true;

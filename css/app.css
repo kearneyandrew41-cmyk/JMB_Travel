@@ -96,7 +96,7 @@ body[data-view=draw] #panel,body[data-view=sign] #panel{justify-content:flex-end
 .maptools{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--sb) + 104px);display:grid;gap:12px;pointer-events:auto}
 .tool{width:66px;height:66px;display:grid;place-items:center;border-radius:16px;background:#fff;color:#1b1026;box-shadow:0 2px 10px rgba(20,16,38,.35);text-align:center}.tool.txt{font:500 1.35rem/1 var(--show)}.tool:active{background:var(--lime)}
 [data-light=night] .tool,[data-light=night] .chip:not([aria-pressed=false]){background:#222a2d;color:#f3f5f2}
-.drawbox{background:var(--bg);pointer-events:auto;border-top:7px solid var(--purple);max-height:46vh;overflow:auto}.drawbox .btn{min-height:50px;padding-inline:13px}.tools{flex-wrap:nowrap;overflow-x:auto;margin-inline:-18px;padding-inline:18px;scrollbar-width:none}.tools .btn{flex:none}.drawbox~*,body[data-view=sign] .pad{pointer-events:auto;background:var(--bg)}
+.drawbox{background:var(--bg);pointer-events:auto;border-top:7px solid var(--purple);max-height:46vh;overflow:auto}.drawbox .btn{min-height:50px;padding-inline:13px}body[data-view=draw] .b-text p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.drawbox.pull{padding-top:12px;font-size:16px}.pull .btn{font-size:16px;min-height:46px}.pull .seg button{font-size:16px}.pull .seg small{font-size:14px;white-space:nowrap}.pull .seg{margin-bottom:10px}.pull .seg button{min-height:52px;padding:6px 8px}.pull .seg b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pull .seg button{min-width:0}.pull p{margin:0 0 8px}.pull .say{min-height:1.4em}.link{font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:4px 0;color:inherit}.btn.wide{width:100%;margin-bottom:14px}.tools{flex-wrap:nowrap;overflow-x:auto;margin-inline:-18px;padding-inline:18px;scrollbar-width:none}.tools .btn{flex:none}.drawbox~*,body[data-view=sign] .pad{pointer-events:auto;background:var(--bg)}
 .big{font:500 1.9rem/1.15 var(--show)}.haz{display:flex;gap:18px;align-items:center}.haz p+p{margin-top:6px}
 
 /* ready screen shows the map above the choices on a phone */
@@ -156,6 +156,7 @@ body[data-view=drive] #app{display:none}
 .maplibregl-canvas:focus{outline:0}
 
 /* wide: tablets on their side, laptops, desktops */
+@media(max-height:640px){body[data-view=draw] #blind{padding-block:8px}body[data-view=draw] .b-text h1{font-size:1.25rem}body[data-view=draw] .b-text p{font-size:.95rem}body[data-view=draw] .start{padding-block:8px;font-size:1.3rem;min-height:0}}
 @media(min-width:900px){
  .tools{flex-wrap:wrap;margin:0;padding:0}#app{width:460px;box-shadow:0 0 24px rgba(10,6,18,.35)}#map{left:460px}body[data-view=drive] #map{left:0}
  body[data-view=map] #panel,body[data-view=draw] #panel,body[data-view=sign] #panel{background:var(--bg);pointer-events:auto;display:block;overflow:auto;padding-top:7px}.chips{flex-wrap:wrap}.chip,.float{box-shadow:none;border:2px solid var(--rule)}.float{display:block;margin:14px 12px;border:0;padding:0 8px}.maptools{position:fixed;right:18px;bottom:26px}.drawbox{max-height:none;border-top:0}
