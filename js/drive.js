@@ -55,7 +55,7 @@ export class Drive {
     this.all = hazards; this.haz = onRoute(run, hazards).map(h => ({ ...h, level: check(h, bus) }));
     this.s = from; this.v = 0; this.on = practice; this.joined = practice; this.miss = 0; this.seen = 0; this.jump = 0;
     this.fix = null; this.pos = this.line.at(from); this.brg = this.line.heading(from); this.rate = 1; this.paused = false;
-    this.clock = trip ? trip.start * 60 : null; this.finished = false;
+    this.clock = trip ? trip.start * 60 : null; this.finished = false; this.way = null; this.reverse = false;
     if (practice) this.plan = this.speeds();
   }
   // ---- timetable
@@ -81,7 +81,8 @@ export class Drive {
   }
   practiceStep(dt) {
     if (this.paused) { this.v += (0 - this.v) * Math.min(1, dt * 3); return; }
-    const d = dt * this.rate; let want = this.plan[Math.min(this.plan.length - 1, Math.floor(this.s / 50))];
+    const d = dt * this.rate; if (this.reverse) { this.v += Math.max(-3.2 * d, Math.min(1.5 * d, this.plan[Math.min(this.plan.length - 1, Math.floor(this.s / 50))] - this.v)); this.s = Math.max(0, this.s - this.v * d); this.finished = false; if (this.clock != null) { const u = this.due(this.s); this.clock = u == null ? this.clock - d : this.trip.start * 60 + u; } if (this.s <= 0) { this.v = 0; this.reverse = false; this.paused = true; } return; }
+    let want = this.plan[Math.min(this.plan.length - 1, Math.floor(this.s / 50))];
     for (const t of this.run.turns) { const g = t.s - this.s; if (g < -14) continue; if (g > 160) break; if (/^(l|r|h.|u|r.)$/.test(t.k)) want = Math.min(want, Math.max(t.k[0] === 'r' && t.k.length > 1 ? 8 : 6, Math.sqrt(Math.max(0, g) * 2.4) + 5.5)); }
     const due = this.due(this.s); if (due != null) want *= Math.max(.6, Math.min(1.3, 1 + (this.clock - this.trip.start * 60 - due) / 60 * .16)); // ease off if early, press on if late
     want = Math.min(want, 29, Math.sqrt(Math.max(0, this.line.len - this.s) * 2) + 1.5);
@@ -105,8 +106,10 @@ export class Drive {
     }
     if (hit) { this.sf = hit.s; if (!this.on) { this.on = true; if (Math.abs(this.s - hit.s) > 25) this.s = hit.s; } this.joined = true; this.miss = 0; if (hit.s > this.seen) this.seen = hit.s; }
     else { this.miss++; if (this.miss >= 3 || !this.joined) this.on = false; }
+    if (this.on) this.way = null; else if (this.way) { const w = this.way, q = w.line.nearest(f.p, Math.max(0, w.s - 40), w.s + 140 + v * dt * 2.4, mv ? head : null); if (q.d <= tol + 6 && (!mv || Math.abs(turn(w.line.heading(q.s), head)) < 75 || q.d < 12)) { w.s = q.s; w.miss = 0; } else if (++w.miss >= 4) this.way = null; } // left the way back as well: look for another
     if (this.on && this.line.len - this.sf < 30 && v < 2.5 && this.seen > this.line.len * .5) this.finished = true; else if (this.line.len - (this.sf || 0) > 80) this.finished = false;
   }
+  setWay(w) { if (!this.on) this.way = { ...w, s: 0, miss: 0 }; }
   // ---- every screen refresh
   frame(dt, now) {
     dt = Math.min(.25, dt);
@@ -131,6 +134,7 @@ export class Drive {
     else if (this.fix) {
       const n = this.line.nearest(this.fix.p, this.joined ? Math.max(0, this.seen - 300) : 0, Infinity); o.back = n.p; o.backIn = dist(this.fix.p, n.p); o.backBrg = bearing(this.fix.p, n.p);
       let best = null; for (const h of this.all) { const d = dist(this.fix.p, h.p); if (d > 550) continue; const l = check(h, this.bus); if (l !== 'no' && l !== 'tight') continue; if (this.head != null && this.v > 1.5 && Math.abs(turn(bearing(this.fix.p, h.p), this.head)) > 48 && d > 45) continue; if (!best || d < best.d) best = { ...h, d, level: l }; }
+      const w = this.way; if (w) { const i = w.turns.findIndex(t => t.s > w.s - 5), t = w.turns[i], n = w.turns[i + 1]; o.way = { left: Math.max(0, w.line.len - w.s), ...(i >= 0 ? { turn: t, turnIn: Math.max(0, t.s - w.s) } : {}), ...(i >= 0 && n && n.s - t.s < 130 ? { then: n } : {}) }; if (!best) { const z = w.haz.find(h => h.s > w.s - 14 && h.s - w.s < 420 && h.level !== 'na'); if (z) best = { ...z, d: Math.max(0, z.s - w.s) }; } }
       if (best) { o.warn = best; o.warnIn = best.d; }
     }
     return o;

@@ -110,7 +110,7 @@ export async function loadBook() {
 export async function checkForNew() {
   const r = await fetch(HERE + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('No answer (' + r.status + ')');
   const d = await r.json(); if (!good(d)) throw new Error('The new route book is damaged.');
-  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; if (good(have) && have.local) fillIn(d, have); await kv.set('book', d); return d;
+  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; if (good(have) && have.local) fillIn(d, have); if (good(have) && !d.hazards.length) d.hazards = have.hazards || []; await kv.set('book', d); return d;
 }
 // A driver who fetched every route keeps the ones the office has not sent yet. What the office sends always wins.
 export function fillIn(d, have) {

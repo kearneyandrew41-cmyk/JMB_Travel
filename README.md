@@ -14,7 +14,7 @@ Easiest on a computer.
 
 ## Load the routes (once, then whenever timetables change)
 
-1. Open the app on your own phone or computer. Go to **More**, then **Admin**, and choose a PIN.
+1. Open the app on your own phone or computer. Go to **More**, then **Office sign-in**. A new device asks once for the office key from GitHub, then you choose a PIN for that device.
 2. Press **Load all routes** and leave the screen open for a few minutes. It fetches every JMB journey for the next four weeks, sorts them into directions and versions, puts them on the roads, and adds height, width and weight limits.
 3. Look a few routes over. Fix anything odd with **Line and stops**.
 4. Press **Send to drivers**. The first time it asks for a key and tells you how to make one.

@@ -8,7 +8,7 @@ import { metres, tonnes } from './signs.js';
 import { iso, signature, checkedLines, useChecked, patchLine, rename } from './data.js';
 
 export const OPERATOR = 'NJMT'; // JMB Travel's national operator code
-const API = 'https://bustimes.org/api/', VALHALLA = 'https://valhalla1.openstreetmap.de/', OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+export const VALHALLA = 'https://valhalla1.openstreetmap.de/'; const API = 'https://bustimes.org/api/', OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export function tools(over = {}) { return { fetch: (...a) => fetch(...a), wait: sleep, today: new Date(), days: 28, lanes: 4, log: () => { }, stop: () => false, roadWait: 1100, ...over }; }
@@ -118,7 +118,7 @@ async function road(T, path, body) {
   return null;
 }
 export const COSTING = { costing: 'bus', costing_options: { bus: { height: 3.2, width: 2.55, service_penalty: 5, service_factor: 1, maneuver_penalty: 5, use_living_streets: .6, private_access_penalty: 60 } }, units: 'miles', language: 'en-GB' };
-function readTrip(trip) { // several legs into one line with turns at their distance along it
+export function readTrip(trip) { // several legs into one line with turns at their distance along it
   let pts = [], man = [], len = 0;
   for (const leg of trip.legs || []) {
     const p = decode(leg.shape, 6), cum = [0]; for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + dist(p[i - 1], p[i])); const L = leg.maneuvers || [];

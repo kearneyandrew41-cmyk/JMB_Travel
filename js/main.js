@@ -8,7 +8,7 @@ import { prepare, onRoute } from './drive.js';
 import { decode, milesText, MI } from './geo.js';
 import { BUSES, KIND, label, signEl, check, ftin } from './signs.js';
 import { saveMap, stopSaving, job, wanted, savedCount, state as net } from './tiles.js';
-import { getAll, getButton, missing } from './load.js';
+import { getAll, getButton, missing, quietLimits } from './load.js';
 
 export const PREVIEW = !!window.JMB_PREVIEW;
 export const app = { ds: B.blank(), draft: false, bus: BUSES.find(b => b.id === prefs.get('bus', 'single')) || BUSES[0] };
@@ -127,7 +127,7 @@ screen('map', () => {
   clearMap(); blind('Bridges and limits', 'Tap a sign to see what it is', '', false); nav('map'); const on = prefs.get('kinds', { h: true, w: true, g: true }), ds = app.ds;
   const paint = () => M.setData('signs', M.signsFc(ds.hazards.filter(x => on[x.t]), app.bus)); M.setData('network', { type: 'FeatureCollection', features: ds.routes.filter(r => !r.hidden).flatMap(r => r.dirs.slice(0, 1).flatMap(d => d.vars.filter(v => v.line && !v.div).map(v => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: decode(v.line) } })))) }); paint();
   const chip = (k, t, z) => h('button', { class: 'chip', 'aria-pressed': String(!!on[k]), onclick: e => { on[k] = !on[k]; prefs.set('kinds', on); e.currentTarget.setAttribute('aria-pressed', String(on[k])); paint(); } }, signEl(z, 'ok', 34), t);
-  panel.append(h('div', { class: 'chips' }, chip('h', 'Low bridges', { t: 'h', v: 4.4196, o: "14'6\"" }), chip('w', 'Width', { t: 'w', v: 2.0 }), chip('g', 'Weight', { t: 'g', v: 7.5 })), ds.hazards.length ? '' : h('p', { class: 'float' }, 'No signs loaded yet. Admin fetches them with the routes.'));
+  panel.append(h('div', { class: 'chips' }, chip('h', 'Low bridges', { t: 'h', v: 4.4196, o: "14'6\"" }), chip('w', 'Width', { t: 'w', v: 2.0 }), chip('g', 'Weight', { t: 'g', v: 7.5 })), ds.hazards.length ? '' : h('p', { class: 'float' }, 'No signs loaded yet. They come by themselves when there is internet.'));
   const find = h('button', { class: 'tool find-me', 'aria-label': 'Show where I am', onclick: () => { if (!navigator.geolocation) return toast('This device has no location.'); navigator.geolocation.getCurrentPosition(p => { const m = M.get(); m && m.flyTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 15.5 }); }, () => toast(PREVIEW ? 'GPS is not available in the preview.' : 'Could not get your location.')); } }, icon('here', 30)), tilt = h('button', { class: 'tool txt', 'aria-label': 'Tilt the map', onclick: () => { const m = M.get(); m && m.easeTo({ pitch: m.getPitch() > 10 ? 0 : 58, duration: 600 }); } }, '3D'); panel.append(h('div', { class: 'maptools' }, tilt, find));
   mapReady.then(() => { const m = M.get(); if (!m) return; M.room(); const tap = e => { const x = M.near(e.point, ds.hazards.filter(q => on[q.t])); if (x) hazard(x); }; m.on('click', tap); onLeave(() => m.off('click', tap)); if (!wide()) m.easeTo({ center: [-4.09, 55.80], zoom: 10.6, pitch: 0, bearing: 0, duration: 500 }); });
 });
@@ -161,7 +161,7 @@ async function mapState() { if (PREVIEW) return; const s = await kv.get('mapSave
 export async function refresh(say) {
   if (PREVIEW) { if (say) toast('The preview has the newest copy.'); return; } try { const d = await B.checkForNew(); if (d) { if (app.draft) { const n = B.adopt(app.ds, d); if (n) { await B.saveDraft(app.ds); toast('Corrected routes added to yours.'); if (!Hud.driving() && ['home', 'more'].includes(document.body.dataset.view)) render(true); } else if (say) toast('New routes are out, but you have changes of your own waiting in Admin.'); return; } app.ds = d; toast('Routes updated.'); if (!Hud.driving() && ['home', 'more'].includes(document.body.dataset.view)) render(true); } else if (say) toast('You have the newest routes.'); } catch { if (say) toast('No internet. You can keep using the routes you have.'); }
 }
-let away = 0;
+let away = 0; setTimeout(quietLimits, 6000);
 document.addEventListener('visibilitychange', () => { // coming back after a while: right clock, next journey, newest routes
   if (document.hidden) { away = Date.now(); return; } if (Hud.driving() || Date.now() - away < 3 * 60e3) return;
   const t = stack[stack.length - 1]; if (t && ['home', 'ready'].includes(t.name) && !$('.sheet-back')) { if (t.arg && t.arg.auto) t.arg.i = null; render(true); } M.relight(); refresh(false);
