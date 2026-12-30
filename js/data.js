@@ -110,7 +110,14 @@ export async function loadBook() {
 export async function checkForNew() {
   const r = await fetch(HERE + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('No answer (' + r.status + ')');
   const d = await r.json(); if (!good(d)) throw new Error('The new route book is damaged.');
-  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; await kv.set('book', d); return d;
+  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; if (good(have) && have.local) fillIn(d, have); await kv.set('book', d); return d;
+}
+// A driver who fetched every route keeps the ones the office has not sent yet. What the office sends always wins.
+export function fillIn(d, have) {
+  const cals = d.cals = d.cals || [], exact = cals.some(c => c.on), gap = d.from && have.from ? Math.round((day0(d.from) - day0(have.from)) / 864e5) : 0; if (!exact) d.from = have.from; let n = 0;
+  const seen = new Map(), cal = i => { if (seen.has(i)) return seen.get(i); const c = { ...((have.cals || [])[i] || { m: 127 }) }; if (c.on && exact && gap) { if (gap > 0) c.on = c.on.slice(gap); else delete c.on; if (!c.on) delete c.on; } cals.push(c); seen.set(i, cals.length - 1); return cals.length - 1; };
+  for (const r of d.routes) { if (r.dirs.length) continue; const o = have.routes.find(x => x.num === r.num); if (!o || !o.dirs.length) continue; r.dirs = JSON.parse(JSON.stringify(o.dirs)); for (const x of r.dirs) for (const v of x.vars) v.trips = (v.trips || []).map(t => [t[0], t[1], cal(t[2])]); n++; }
+  if (n) { rename(d); for (const r of d.routes) for (const x of r.dirs) for (const v of x.vars) patchLine(d, v); d.local = true; d.built = have.built; } if (!(d.hazards || []).length) d.hazards = have.hazards || []; return n;
 }
 export const saveDraft = d => kv.set('draft', d);
 export const dropDraft = () => kv.del('draft');
