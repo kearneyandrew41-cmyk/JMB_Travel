@@ -2,13 +2,14 @@
 // Sizes are the makers' own where they give them, rounded up. h, w and L in metres, t is the most it may weigh full.
 export const BUSES = [
   { id: 'single', g: 'single', name: 'Single deck', say: 'single deck', h: 3.2, w: 2.55, t: 19, L: 12.9 },
-  { id: 'double', g: 'double', name: 'Double deck', say: 'double deck', sub: 'Two axles', h: 4.4, w: 2.55, t: 19.5, L: 11.5 },
+  { id: 'double', g: 'double', name: 'Gemini', say: 'double deck', sub: 'Gemini or other two axle', h: 4.4, w: 2.55, t: 19.5, L: 11.5 },
   { id: 'evoseti', g: 'double', name: 'EvoSeti', say: 'EvoSeti', sub: 'EvoSeti, three axles', h: 4.35, w: 2.55, t: 24.75, L: 12.8 },
   { id: 'solo', g: 'solo', name: 'Optare Solo', say: 'Solo', h: 2.9, w: 2.5, t: 11.3, L: 10 },
   { id: 'mini', g: 'mini', name: 'Sprinter', say: 'Sprinter', h: 2.9, w: 2.2, t: 5.5, L: 7.4 },
   { id: 'levante', g: 'coach', name: 'Levante', say: 'Levante', sub: 'Levante', h: 3.7, w: 2.55, t: 26, L: 14.2 },
   { id: 'neoplan', g: 'coach', name: 'Neoplan', say: 'Neoplan', sub: 'Neoplan', h: 3.85, w: 2.55, t: 24, L: 13.9 },
   { id: 'sunsundegui', g: 'coach', name: 'Sunsundegui', say: 'Sunsundegui', sub: 'Sunsundegui', h: 3.7, w: 2.55, t: 19.5, L: 13.2 },
+  { id: 'plaxton', g: 'coach', name: 'Plaxton Volvo', say: 'Plaxton', sub: 'Plaxton Volvo', h: 3.7, w: 2.55, t: 19.5, L: 12.8 },
 ];
 export const ftin = m => { let i = Math.floor(m / 0.0254 + 0.05); return `${Math.floor(i / 12)}'${i % 12}"`; };
 export const high = b => { const i = Math.ceil(b.h / 0.0254 - .35); return `${Math.floor(i / 12)}'${i % 12}"`; }; // a bus is rounded up, a bridge is rounded down
