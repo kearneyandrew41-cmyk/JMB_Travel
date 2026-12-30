@@ -104,3 +104,9 @@ Plain HTML, CSS and JavaScript. Nothing to build. If you change any file, raise 
 - `cals[]`: `m` is a day mask, Monday is 1 and Sunday is 64. `on` is exact days counted from the book's `from`. `sch` 1 is school days, 2 is school holidays.
 
 The loader is `js/sync.js`, timetable reading is `js/timetable.js`, the satnav is `js/drive.js`.
+
+## Diversions, dead runs and the voice
+
+- **Diversions** (Admin, Diversions): draw one once, give it a first and last day, and it covers every version of the route. The app offers to divert other routes on the same road.
+- **Dead runs**: on the front page, from the depot or wherever the bus is to any start point or stop. Roads are checked against the height, width and weight of the bus. Admin, Dead runs sets the depot and works out the usual ones so they need no internet.
+- **Voice**: on by default. The speaker button on the driving screen, or More, Voice, turns it off.

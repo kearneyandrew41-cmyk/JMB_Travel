@@ -83,7 +83,7 @@ export class Line {
     const i0 = this.seg(Math.max(0, from)), i1 = Math.min(this.pts.length - 2, to === Infinity ? 1e9 : this.seg(Math.min(to, this.len)));
     for (let i = i0; i <= i1; i++) {
       const dx = this.x[i + 1] - this.x[i], dy = this.y[i + 1] - this.y[i], l2 = dx * dx + dy * dy;
-      let t = l2 ? ((px - this.x[i]) * dx + (py - this.y[i]) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      let t = l2 ? ((px - this.x[i]) * dx + (py - this.y[i]) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const c0 = this.cum[i], cl = this.cum[i + 1] - c0; if (cl > 0) { if (c0 + t * cl < from) t = Math.min(1, (from - c0) / cl); if (c0 + t * cl > to) t = Math.max(0, (to - c0) / cl); } // never outside the stretch that was asked about
       const d = Math.hypot(px - this.x[i] - t * dx, py - this.y[i] - t * dy);
       if (d > best.cost) continue;
       let cost = d;

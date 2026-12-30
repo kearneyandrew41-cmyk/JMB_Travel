@@ -13,9 +13,9 @@ export function ask(o, avoid) {
 // o: {from, head, to, toHead, bus, hazards, get}. Gives {way:{line, turns, haz}} or {why:'signal'|'limits'|'none'}
 export async function wayBack(o) {
   if (!(o.hazards || []).length) return { why: 'limits' }; // no list of bridges on this phone, so nothing to check a road against
-  const get = o.get || ((...a) => fetch(...a)), reach = Math.max(2500, dist(o.from, o.to) * 1.5), bad = o.hazards.filter(h => !fits(h, o.bus)), avoid = bad.map(h => [dist(o.from, h.p), h.p]).filter(x => x[0] < reach).sort((a, b) => a[0] - b[0]).slice(0, 30).map(x => x[1]);
-  for (let n = 0; n < 3; n++) {
-    const go = async headers => { const c = new AbortController(), t = setTimeout(() => c.abort(), 9000); try { return await get(VALHALLA + 'route', { method: 'POST', body: JSON.stringify(ask(o, avoid)), headers, signal: c.signal }); } finally { clearTimeout(t); } };
+  const get = o.get || ((...a) => fetch(...a)), gap = dist(o.from, o.to), reach = o.long ? Math.max(1500, gap * .2) : Math.max(2500, gap * 1.5), crow = new Line([o.from, o.to]), bad = o.hazards.filter(h => !fits(h, o.bus)), avoid = bad.map(h => [o.long ? crow.nearest(h.p).d : dist(o.from, h.p), h.p]).filter(x => x[0] < reach).sort((a, b) => a[0] - b[0]).slice(0, 30).map(x => x[1]);
+  for (let n = 0; n < (o.long ? 6 : 3); n++) {
+    const go = async headers => { const c = new AbortController(), t = setTimeout(() => c.abort(), o.long ? 20000 : 9000); try { return await get(VALHALLA + 'route', { method: 'POST', body: JSON.stringify(ask(o, avoid)), headers, signal: c.signal }); } finally { clearTimeout(t); } };
     let r; try { try { r = await go({ 'Content-Type': 'application/json', 'X-Client-Id': 'jmb-driver-route-builder' }); } catch (e) { if (e.name === 'AbortError') throw e; r = await go({}); } } catch { return { why: 'signal' }; }
     if (r.status === 429 || r.status >= 500) return { why: 'signal' }; if (!r.ok) return { why: 'none' }; let d; try { d = await r.json(); } catch { return { why: 'signal' }; }
     const trips = [d.trip, ...(d.alternates || []).map(a => a.trip)].filter(Boolean); let more = false;
@@ -23,7 +23,7 @@ export async function wayBack(o) {
       const w = readTrip(t); if (w.pts.length < 2) continue; const line = new Line(w.pts), haz = onRoute({ line }, o.hazards).map(h => ({ ...h, level: check(h, o.bus) })), no = haz.filter(h => !fits(h, o.bus));
       if (no.length) { for (const h of no) if (!avoid.some(p => dist(p, h.p) < 5) && avoid.length < 45) { avoid.push(h.p); more = true; } continue; }
       if (w.man.some(m => m[1] === 'u') || doubles(line)) continue; // a bus cannot turn round in the road
-      return { way: { line, haz, turns: w.man.map((m, i, l) => ({ s: m[0], k: m[1], name: m[2] || '', n: m[3] || 0, stay: !!m[2] && i > 0 && l[i - 1][2] === m[2] })) } };
+      return { way: { line, haz, secs: t.summary && t.summary.time || 0, turns: w.man.map((m, i, l) => ({ s: m[0], k: m[1], name: m[2] || '', n: m[3] || 0, stay: !!m[2] && i > 0 && l[i - 1][2] === m[2] })) } };
     }
     if (!more) return { why: 'none' }; await new Promise(f => setTimeout(f, 1100));
   }

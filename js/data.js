@@ -1,6 +1,6 @@
 // The route book: what is in it, which journeys run on which day, and getting new copies.
 import { kv } from './store.js';
-import { decode, encode, dist, Line } from './geo.js';
+import { decode, encode, dist, Line, turn, findTurns } from './geo.js';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const wd = d => (d.getDay() + 6) % 7;
@@ -48,6 +48,8 @@ export function journeys(ds, dir, date, r = null) {
 export const ready = r => r.dirs.some(d => d.vars.some(v => v.line));
 const most = l => l.filter(v => v.line).sort((a, b) => (b.trips || []).length - (a.trips || []).length)[0];
 export const usual = (dir, date = new Date()) => most(versionsOn(dir, date)) || most(dir.vars.filter(v => !v.div)) || dir.vars[0];
+export const startOf = v => { const l = new Line(decode(v.line)), s = v.stops && v.stops[0]; return { n: s ? s[0] : 'the start', p: l.at(8), head: l.heading(8, 6, 20), kind: 'start' }; };
+export const endOf = v => { const l = new Line(decode(v.line)), s = v.stops && v.stops.at(-1); return { n: s ? s[0] : 'the end', p: l.at(l.len - 6), kind: 'end' }; };
 export const allLines = ds => ds.routes.flatMap(r => r.dirs.flatMap(d => d.vars.filter(v => v.line).map(v => decode(v.line))));
 export function noticesFor(ds, num, date) { const t = iso(date); return (ds.notices || []).filter(n => (!n.from || n.from <= t) && (!n.to || n.to >= t) && (!n.routes || !n.routes.length || !num || n.routes.includes(num))); }
 export function sortRoutes(rs) { const k = r => { const m = r.num.match(/^([A-Z]*)(\d*)(.*)$/i); return [m[1].toUpperCase() === 'X' ? 0 : m[1] ? 2 : 1, +m[2] || 0, m[1] + m[3]]; }; return rs.slice().sort((a, b) => { const x = k(a), y = k(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : 1); }); }
@@ -82,7 +84,35 @@ export function patchLine(ds, v) {
   } return hit;
 }
 // Bring corrected lines from the sent-out book into unsent work on this device, without touching anything drawn or typed here.
+// ---- diversions: one entry in the book says which roads to use instead, and between which days. Every version of the routes it names
+// that runs along the closed stretch, in that direction, gets its own diverted copy. Nothing is lost when it ends.
+export const strip = ds => { for (const r of ds.routes) for (const d of r.dirs) if (d.vars.some(v => v.auto)) d.vars = d.vars.filter(v => !v.auto); return ds; };
+export function bend(v, p) {
+  if (!v.line || v.div) return null; const l = new Line(decode(v.line)), way = new Line(p.path), L = p.path[p.path.length - 1], a = l.nearest(p.path[0], 0, Infinity, way.heading(0, 0, 18)); if (a.d > 18 || Math.abs(turn(l.heading(a.s, 12, 8), way.heading(0, 0, 18))) > 50) return null;
+  const b = l.nearest(L, a.s + 5, a.s + p.was * 1.4 + 300), cut = b.s - a.s; if (b.d > 18 || Math.abs(cut - p.was) > Math.max(150, p.was * .35)) return null;
+  const raw = [...l.slice(0, a.s).slice(0, -1), ...p.path, ...l.slice(b.s, l.len).slice(1)].filter((q, i, z) => !i || dist(q, z[i - 1]) > .4), line = encode(raw), n = new Line(decode(line)), add = way.len - cut, stops = [], missed = [];
+  for (const s of v.stops || []) { if (s[3] <= a.s + 5) { stops.push(s.slice()); continue; } if (s[3] >= b.s - 5) { const c = s.slice(); c[3] = Math.min(Math.round(s[3] + add), Math.round(n.len)); stops.push(c); continue; } const q = way.nearest([s[1], s[2]]); if (q.d < 14) stops.push([s[0], s[1], s[2], Math.round(a.s + q.s), s[4]]); else missed.push(s[0]); }
+  for (const s of p.add || []) stops.push([s[0], s[1], s[2], Math.round(a.s + way.nearest([s[1], s[2]]).s), '']); stops.sort((x, y) => x[3] - y[3]); if (stops.length < 2) return null;
+  const own = v.man || findTurns(l).map(t => [Math.round(t[0]), t[1], t[2] || '']), mid = p.man ? p.man.map(m => [Math.round(a.s + m[0]), ...m.slice(1)]) : findTurns(n).filter(t => t[0] > a.s - 15 && t[0] < a.s + way.len + 15).map(t => [Math.round(t[0]), t[1], t[2] || '']);
+  return { line, len: Math.round(n.len), stops, man: [...own.filter(m => m[0] < a.s - 15), ...mid, ...own.filter(m => m[0] > b.s + 15).map(m => [Math.round(m[0] + add), ...m.slice(1)])], a: Math.round(a.s), b: Math.round(a.s + way.len), missed };
+}
+export function applyDivs(ds, today = iso(new Date())) {
+  strip(ds); let n = 0; for (const p of ds.divs || []) { if (p.to && p.to < today) continue; for (const r of ds.routes) if (p.nums.includes(r.num)) for (const d of r.dirs) for (const v of d.vars.slice()) { const x = bend(v, p); if (!x) continue; d.vars.push({ id: `${v.id}~${p.id}`, auto: p.id, name: 'Diversion: ' + v.name, note: '', prof: [], trips: [], line: x.line, len: x.len, stops: x.stops, man: x.man, div: { of: v.id, from: p.from, to: p.to || '', why: p.why || '', a: x.a, b: x.b } }); n++; } } return n;
+}
+// what is different between a normal line and one drawn over it: the new roads, and how much of the old line they replace
+export function changed(base, line) {
+  const walk = back => { let q = back ? base.len : 0; const L = line.len; for (let k = 0; k < L; k += 4) { const p = line.at(back ? L - k : k), z = back ? base.nearest(p, q - 60, q + 15) : base.nearest(p, q - 15, q + 60); if (z.d > 7) return [back ? L - k : k, q]; q = z.s; } return null; };
+  const f = walk(false), t = walk(true); if (!f || !t) return null; const s = Math.max(0, f[0] - 110), e = Math.min(line.len, t[0] + 25); if (e - s < 20) return null; const path = line.slice(s, e).map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]), bs = base.nearest(path[0], f[1] - 150, f[1] + 10).s, be = base.nearest(path[path.length - 1], Math.max(bs, t[1] - 10), t[1] + 60).s; return { path, was: Math.round(be - bs) };
+}
+// diversions and notices that came with a newer book join the ones on this device
 export function adopt(ds, pub) {
+  let n = adoptLines(ds, pub); const have = ds.divs = ds.divs || [], got = ds.got = ds.got || [];
+  for (const p of pub.divs || []) { if (!p.fix || got.includes(p.id + p.fix)) continue; got.push(p.id + p.fix); const i = have.findIndex(x => x.id === p.id); if (i < 0) have.push(p); else have[i] = p; n++; }
+  for (const x of pub.notices || []) { if (!x.fix || got.includes(x.id + x.fix)) continue; got.push(x.id + x.fix); ds.notices = (ds.notices || []).filter(q => q.id !== x.id).concat(x); n++; }
+  if (pub.settings && pub.settings.depots && !(ds.settings && ds.settings.depots)) { ds.settings = { ...ds.settings, depots: pub.settings.depots }; n++; }
+  if (!have.length) delete ds.divs; if (!got.length) delete ds.got; applyDivs(ds); return n;
+}
+function adoptLines(ds, pub) {
   const known = checkedLines(pub); let n = 0; if (pub.patches) ds.patches = pub.patches; if (pub.names) { ds.names = pub.names; n += rename(ds); } for (const r of ds.routes) for (const d of r.dirs) for (const v of d.vars) if (patchLine(ds, v)) n++; if (!known.whole.size && !known.legs.size) return n;
   const cal = i => { const c = (pub.cals || [])[i] || { m: 127 }; let k = ds.cals.findIndex(x => !x.on && !c.on && x.m === c.m && (x.sch || 0) === (c.sch || 0)); if (k < 0) { ds.cals.push({ m: c.m, ...(c.sch ? { sch: c.sch } : {}) }); k = ds.cals.length - 1; } return k; }, bring = v => ({ ...v, trips: (v.trips || []).map(t => [t[0], t[1], cal(t[2])]) }), own = v => v.mine || v.own || v.div;
   for (const p of pub.routes) {
@@ -102,15 +132,15 @@ const HERE = new URL('../data/jmb-data.json', import.meta.url).href;
 const good = d => d && d.format === 1 && Array.isArray(d.routes);
 export async function loadBook() {
   const draft = await kv.get('draft'), saved = await kv.get('book');
-  if (good(draft)) { try { if (good(saved) && adopt(draft, saved)) await kv.set('draft', draft); } catch (e) { console.warn(e); } return { ds: draft, draft: true }; } // corrections that came in under an older copy of the app
-  if (good(saved)) return { ds: saved, draft: false };
-  const r = await fetch(HERE); const d = await r.json(); if (!good(d)) throw new Error('The route book is damaged.'); await kv.set('book', d); return { ds: d, draft: false };
+  if (good(draft)) { try { if (good(saved) && adopt(draft, saved)) await kv.set('draft', draft); } catch (e) { console.warn(e); } applyDivs(draft); return { ds: draft, draft: true }; } // corrections that came in under an older copy of the app
+  if (good(saved)) { applyDivs(saved); return { ds: saved, draft: false }; }
+  const r = await fetch(HERE); const d = await r.json(); if (!good(d)) throw new Error('The route book is damaged.'); applyDivs(d); await kv.set('book', d); return { ds: d, draft: false };
 }
 // returns the new book if a newer one has been sent out
 export async function checkForNew() {
   const r = await fetch(HERE + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('No answer (' + r.status + ')');
   const d = await r.json(); if (!good(d)) throw new Error('The new route book is damaged.');
-  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; if (good(have) && have.local) fillIn(d, have); if (good(have) && !d.hazards.length) d.hazards = have.hazards || []; await kv.set('book', d); return d;
+  const have = await kv.get('book'); if (good(have) && (have.version || 0) >= (d.version || 0)) return null; if (good(have) && have.local) fillIn(d, have); if (good(have) && !d.hazards.length) d.hazards = have.hazards || []; applyDivs(d); await kv.set('book', d); return d;
 }
 // A driver who fetched every route keeps the ones the office has not sent yet. What the office sends always wins.
 export function fillIn(d, have) {

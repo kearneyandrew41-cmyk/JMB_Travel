@@ -5,7 +5,7 @@
 // It runs on the admin's own phone or computer; drivers only ever download the finished book.
 import { decode, encode, simplify, dist, Line, turn, bearing } from './geo.js';
 import { metres, tonnes } from './signs.js';
-import { iso, signature, checkedLines, useChecked, patchLine, rename } from './data.js';
+import { iso, signature, checkedLines, useChecked, patchLine, rename, strip } from './data.js';
 
 export const OPERATOR = 'NJMT'; // JMB Travel's national operator code
 export const VALHALLA = 'https://valhalla1.openstreetmap.de/'; const API = 'https://bustimes.org/api/', OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -216,6 +216,7 @@ export function merge(old, neu, today = new Date()) {
   return { ...old, routes: out, cals: neu.cals, from: neu.from };
 }
 export async function build(T, old, area) {
+  strip(old); // diverted copies are made again afterwards
   const data = await pull(T), neu = arrange(data), vars = neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars)), num = new Map(neu.routes.flatMap(r => r.dirs.flatMap(d => d.vars.map(v => [v, r.num])))), known = checkedLines(old); let n = 0;
   for (const v of vars) { T.log(.6 + .34 * n / vars.length, `Putting routes on the map: ${n + 1} of ${vars.length}`); const lines = old.routes.flatMap(r => r.dirs.flatMap(d => d.vars)).filter(o => o.sig && o.sig === v.sig && o.line && !o.rough && !o.div), keep = lines.find(o => o.fix) || lines[0]; if (keep) { v.line = keep.line; v.len = keep.len; v.stops = keep.stops; if (keep.man) v.man = keep.man; if (keep.look) v.look = keep.look; if (keep.fix) v.fix = keep.fix; if (keep.bent) v.bent = keep.bent; delete v.raw; } else if (useChecked(known, num.get(v), v, v.raw.stops.map(s => [s.n, +s.p[0].toFixed(5), +s.p[1].toFixed(5), 0, s.c]))) delete v.raw; else await toRoads(T, v); patchLine(old, v); n++; }
   const ds = merge(old, neu, T.today); rename(ds); const haz = await pullLimits(T, area), own = (old.hazards || []).filter(h => h.mine); ds.hazards = haz ? own.concat(haz) : old.hazards || []; ds.built = new Date().toISOString(); T.log(1, 'Done');

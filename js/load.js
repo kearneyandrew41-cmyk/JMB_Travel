@@ -23,7 +23,7 @@ export const missing = () => { const t = B.iso(new Date()); return app.ds.routes
 // keep(ds) stores the result; done(summary) says what happened
 export async function loadAll(keep, done) {
   if (PREVIEW) return sheet('Not in the preview', h('p', {}, 'The preview is sealed off from the internet, so it cannot fetch timetables. On its own web address this button loads all the JMB routes.')); const p = progress('Loading every JMB route');
-  try { const { ds, summary } = await build(tools({ log: p.log, stop: p.stop }), clone(app.ds), bounds()); await keep(ds); p.close(); render(); done(summary); }
+  try { const { ds, summary } = await build(tools({ log: p.log, stop: p.stop }), clone(app.ds), bounds()); B.applyDivs(ds); await keep(ds); p.close(); render(); done(summary); }
   catch (e) { const st = p.stop(); p.close(); if (e.message !== 'Stopped') sheet('That did not finish', h('p', {}, `${e.message} Nothing has changed.`)); else if (st) toast('Stopped. Nothing has changed.'); }
 }
 // the driver's button
