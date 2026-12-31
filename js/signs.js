@@ -10,6 +10,7 @@ export const BUSES = [
   { id: 'neoplan', g: 'coach', name: 'Neoplan', say: 'Neoplan', sub: 'Neoplan', h: 3.85, w: 2.55, t: 24, L: 13.9 },
   { id: 'sunsundegui', g: 'coach', name: 'Sunsundegui', say: 'Sunsundegui', sub: 'Sunsundegui', h: 3.7, w: 2.55, t: 19.5, L: 13.2 },
   { id: 'plaxton', g: 'coach', name: 'Plaxton Volvo', say: 'Plaxton', sub: 'Plaxton Volvo', h: 3.7, w: 2.55, t: 19.5, L: 12.8 },
+  { id: 'coach', g: 'coach', name: 'Other coach', say: 'coach', sub: 'Another kind', h: 3.85, w: 2.55, t: 26, L: 14.2 },
 ];
 export const ftin = m => { let i = Math.floor(m / 0.0254 + 0.05); return `${Math.floor(i / 12)}'${i % 12}"`; };
 export const high = b => { const i = Math.ceil(b.h / 0.0254 - .35); return `${Math.floor(i / 12)}'${i % 12}"`; }; // a bus is rounded up, a bridge is rounded down

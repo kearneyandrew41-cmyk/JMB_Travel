@@ -6,7 +6,7 @@ import * as B from './data.js';
 import * as M from './mapview.js';
 import * as Hud from './hud.js';
 import { Line, decode, encode, simplify, dist, milesText, MI } from './geo.js';
-import { busPick } from './fleet.js';
+import { busCard, askBus, picked } from './fleet.js';
 import { BUSES, KIND, label, signEl, check } from './signs.js';
 import { onRoute } from './drive.js';
 import { wayBack, fits } from './reroute.js';
@@ -49,14 +49,14 @@ const here = () => new Promise((ok, no) => navigator.geolocation ? navigator.geo
 screen('dead', a => {
   a.from = a.from || depots()[0] || { kind: 'here', n: 'where you are now' }; clearMap(); blind('Dead run', 'Driving empty, clear of low bridges'); const box = h('div', { class: 'pad ready' }), again = o => { Object.assign(a, { res: null, why: '' }, o); render(true); }, cap = s => s[0].toUpperCase() + s.slice(1); panel.append(box);
   const spot = (lab, x, title, first, k) => h('button', { class: 'route', onclick: () => choose(title, first, v => again({ [k]: v })) }, h('span', { class: 'r-name' }, h('small', {}, lab), h('b', {}, x ? cap(x.n) : 'Tap to choose'), x && x.num ? h('small', {}, `${x.kind === 'start' ? 'Start' : 'End'} of the ${x.num} to ${x.to}`) : null), icon('next', 24)), w = a.res;
-  const out = [spot('From', a.from, 'Where from?', 'end', 'from'), spot('To', a.to, 'Where to?', 'start', 'to'), a.to && a.to.kind !== 'here' ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => again({ from: { ...a.to }, to: a.from }) }, icon('swap', 22), 'Swap them')) : null, h('h2', {}, 'Your bus'), ...busPick(app.bus, b => { app.bus = b; again({}); })];
+  const out = [spot('From', a.from, 'Where from?', 'end', 'from'), spot('To', a.to, 'Where to?', 'start', 'to'), a.to && a.to.kind !== 'here' ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => again({ from: { ...a.to }, to: a.from }) }, icon('swap', 22), 'Swap them')) : null, h('h2', {}, 'Your bus'), ...busCard(app, () => again({}))];
   if (a.why) out.unshift(h('p', { class: 'err', role: 'alert' }, a.why));
   if (w) {
     const names = w.turns.map(t => t.name).filter((n, i, l) => n && l.indexOf(n) === i), near = w.haz.filter(x => x.level === 'ok'); out.unshift(h('h2', {}, `${(w.line.len / MI).toFixed(1)} miles${w.secs ? `, about ${Math.max(1, Math.round(w.secs / 60))} minutes` : ''}`), names.length ? h('p', {}, 'By ' + names.slice(0, 9).join(', ') + (names.length > 9 ? ' and more' : '') + '.') : null, a.stored ? h('p', { class: 'hint' }, 'No internet, so this is the one saved on the phone.') : null, outside(w.line) ? h('p', { class: 'err' }, 'Part of this is outside the area the app has low bridges for. Take extra care there.') : null,
       near.length ? [h('h2', {}, 'On the way'), h('ul', { class: 'look' }, near.map(x => h('li', { class: 'ok' }, signEl(x, 'ok', 54), h('span', {}, h('b', {}, KIND[x.t] + ', this bus fits'), h('span', {}, `${label(x)}${x.n ? ', ' + x.n : ''}. ${milesText(x.s)} in.`)))))] : null, h('p', { class: 'hint' }, 'Checked against the bridges and limits the app knows about. Not every one is on the map, so always read the road.'));
   } box.append(...out.flat().filter(Boolean));
   if (!w) return action(a.busy ? 'Looking' : 'Plan it', async () => {
-    if (a.busy) return; if (!a.to) return toast('Choose where you are going first.'); if (PREVIEW) return toast('This needs the live app.'); a.busy = true; a.why = ''; render(true); const me = a; let r;
+    if (a.busy) return; if (!a.to) return toast('Choose where you are going first.'); if (!picked(app)) return askBus(app, 'Which bus are you in today?', () => again({})); if (PREVIEW) return toast('This needs the live app.'); a.busy = true; a.why = ''; render(true); const me = a; let r;
     try { const f = { ...a.from }, t = { ...a.to }; if (f.kind === 'here') f.p = await here(); if (t.kind === 'here') t.p = await here(); r = dist(f.p, t.p) < 60 ? { why: 'x', msg: 'You are already there.' } : await plan(f, t, app.bus); } catch (e) { r = { why: 'x', msg: e.message }; }
     me.busy = false; me.res = r.way || null; me.stored = !!r.stored; me.why = r.way ? '' : r.msg || WHY[r.why]; me.fitted = false; if (document.body.dataset.view === 'dead') render(true);
   });

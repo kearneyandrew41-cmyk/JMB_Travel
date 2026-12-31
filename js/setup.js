@@ -4,6 +4,7 @@ import { app, screen, go, blind, action, render, clearMap, size, isApp, iOS, ins
 import { prefs } from './store.js';
 import * as M from './mapview.js';
 import { job } from './tiles.js';
+import { turnedOn } from './gate.js';
 
 const panel = $('#panel'), bumper = $('#bumper'), UA = navigator.userAgent, ANDROID = /Android/.test(UA), MAC = /Mac/.test(UA) && !iOS, SAFARI = /Safari/.test(UA) && !/Chrome|Chromium|CriOS|Edg|FxiOS/.test(UA);
 // links opened inside Facebook, Messenger and the like cannot be installed from there
@@ -31,8 +32,15 @@ screen('install', () => {
 
 screen('setup', () => {
   clearMap(); blind('Get set up', 'Three quick things, then you are ready', '', false); const place = h('div', {}), map = h('div', { id: 'mapbox' }), ok = t => h('p', { class: 'ok' }, icon('check', 26, 3), t);
-  const loc = (st, why) => fill(place, st === 'on' ? ok('It can see where the bus is.') : [h('p', {}, 'Your phone will ask. Tap Allow, or Allow While Using App.'), why ? h('p', { class: 'err' }, why) : null, h('button', { class: 'btn main', onclick: () => { if (!navigator.geolocation) return loc('', 'This device has no location.'); navigator.geolocation.getCurrentPosition(() => { prefs.set('locOk', 1); loc('on'); }, e => loc('', e.code === 1 ? (iOS ? 'It is switched off for this app. Go to Settings, Privacy and Security, Location Services, and allow it for Safari Websites.' : 'It is switched off for this app. Press and hold the JMB Driver icon, tap App info, then Permissions, and allow Location.') : 'No position yet. Try again near a window or outside.'), { enableHighAccuracy: true, timeout: 20000 }); } }, icon('here', 22), 'Turn on location')]);
+  const loc = (st, why) => fill(place, st === 'on' ? ok('It can see where the bus is.') : [h('p', {}, 'Your phone will ask. Tap Allow, or Allow While Using App.'), why ? h('p', { class: 'err' }, why) : null, h('button', { class: 'btn main', onclick: () => { if (!navigator.geolocation) return loc('', 'This device has no location.'); navigator.geolocation.getCurrentPosition(() => { turnedOn(); loc('on'); }, e => loc('', e.code === 1 ? (iOS ? 'It is switched off for this app. Go to Settings, Privacy and Security, Location Services, and allow it for Safari Websites.' : 'It is switched off for this app. Press and hold the JMB Driver icon, tap App info, then Permissions, and allow Location.') : 'No position yet. Try again near a window or outside.'), { enableHighAccuracy: true, timeout: 20000 }); } }, icon('here', 22), 'Turn on location')]);
   loc(prefs.get('locOk') ? 'on' : ''); if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') loc('on'); }).catch(() => { });
   const part = (t, ...k) => h('section', { class: 'pad' }, h('h2', {}, t), ...k); panel.append(part('How big do you want the writing?', seg('Size of the writing', [[1, 'Normal'], [1.15, 'Large'], [1.32, 'Largest']], prefs.get('text', 1), v => { prefs.set('text', v); size(); M.relight(true); })), part('Show where the bus is', place), part('Save the map', map)); mapPanel(map, true);
   action('Ready', () => { prefs.set('setup', 1); go('home'); });
+});
+
+// Who is driving? It stays on this phone.
+screen('hello', ({ again } = {}) => {
+  clearMap(); blind(again ? 'Your name' : 'Welcome to JMB Driver', again ? '' : 'Just the once', '', !!again); bumper.className = 'none';
+  const i = h('input', { id: 'myname', value: prefs.get('name', ''), autocomplete: 'given-name', autocapitalize: 'words', maxlength: 24, placeholder: 'First name' }), msg = h('p', { class: 'err', role: 'alert' });
+  panel.append(h('form', { class: 'pad gate hello', onsubmit: e => { e.preventDefault(); const n = i.value.trim().replace(/\s+/g, ' '); if (n.length < 2) { msg.textContent = 'Type your name first.'; i.focus(); return; } prefs.set('name', n[0].toUpperCase() + n.slice(1)); i.blur(); if (again) toast(`Hi ${prefs.get('name')}`); go('home'); } }, h('h2', {}, 'What is your name?'), i, msg, h('button', { class: 'btn main' }, 'That is me'))); if (again) i.focus();
 });

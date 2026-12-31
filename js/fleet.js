@@ -1,5 +1,5 @@
 // The buses: what to choose from, how big each one is, and the little bus that drives along the map
-import { h, fill, seg } from './ui.js';
+import { h, fill, icon, sheet } from './ui.js';
 import { BUSES, high } from './signs.js';
 import { prefs } from './store.js';
 
@@ -35,7 +35,37 @@ export function busPick(now, pick) { // now: the bus chosen; pick is given the n
   const set = b => { prefs.set('bus', b.id); prefs.set('of' + b.g, b.id); pick(b); };
   return [h('div', { class: 'buses', role: 'group', 'aria-label': 'Your bus' }, KINDS.map(([g, t]) => { const b = g === now.g ? now : busOf(prefs.get('of' + g) || (BUSES.find(x => x.g === g) || {}).id); return h('button', { type: 'button', 'aria-pressed': String(g === now.g), onclick: () => set(b.g === g ? b : BUSES.find(x => x.g === g)) }, h('span', { class: 'stand' }, h('span', { class: 'turned' }, model(g))), h('b', {}, t), h('small', {}, high(b))); })), sel ? h('div', { class: 'field which' }, h('label', { for: 'whichbus' }, now.g === 'coach' ? 'Which coach?' : 'Which double deck?'), sel) : null].filter(Boolean);
 }
+// ---- by fleet number: what is painted on the bus says how high it is
+export const fleetOf = ds => ds && ds.settings && ds.settings.fleet || [];
+export const unitOf = (ds, n) => fleetOf(ds).find(x => x.n === n) || null;
+export const badge = u => h('span', { class: 'fleetno' + (u.o ? ' spt' : busOf(u.b).g === 'coach' ? ' white' : '') }, String(u.n));
+const what = b => `${b.g === 'coach' ? (b.id === 'coach' ? 'Coach' : b.name + ' coach') : b.g === 'double' ? `Double deck, ${b.name}` : b.name}, ${high(b)} high`;
+export const row = (u, ...k) => [badge(u), h('span', { class: 'u-t' }, h('b', { class: 'reg' }, u.r), h('small', {}, what(busOf(u.b)))), ...k];
+// The drop down: regs first, because that is what everybody knows them by, with the fleet number after. It lies over
+// whatever it is given, so a tap anywhere on that opens the phone's own list.
+const GROUPS = [['single', 'Single decks'], ['double', 'Double decks'], ['solo', 'Solos'], ['mini', 'Sprinters'], ['coach', 'Coaches']], abc = (a, b) => a.r < b.r ? -1 : 1;
+const take = (app, u, done) => { app.unit = u; app.bus = busOf(u.b); prefs.set('unit', { n: u.n, at: Date.now() }); prefs.set('bus', u.b); done(); };
+function drop(app, face, done) {
+  const list = fleetOf(app.ds), s = h('select', { class: 'cover', 'aria-label': 'Your bus', onchange: () => { const v = s.value; if (v === 'other') { s.value = app.unit ? String(app.unit.n) : ''; return otherBus(app, done); } const u = unitOf(app.ds, +v); if (u) take(app, u, done); } },
+    h('option', { value: '', disabled: true, selected: !app.unit }, 'Pick your reg'), GROUPS.map(([g, t]) => { const l = list.filter(u => busOf(u.b).g === g).sort(abc); return l.length ? h('optgroup', { label: t }, l.map(u => h('option', { value: String(u.n), selected: app.unit === u }, `${u.r}  (${u.n})`))) : null; }), h('optgroup', { label: 'Something else' }, h('option', { value: 'other' }, 'My bus is not on the list')));
+  return h('div', { class: 'mybus' }, face, icon('down', 26), s);
+}
+function otherBus(app, done) {
+  const box = h('div', {}), show = () => fill(box, busPick(app.bus, b => { app.bus = b; show(); }), h('button', { type: 'button', class: 'btn main wide', onclick: () => { close(); app.unit = null; prefs.set('unit', { n: 0, at: Date.now() }); done(); } }, 'Use this one')), close = sheet('What kind of bus is it?', box); show();
+}
+const blank = () => [h('span', { class: 'fleetno' }, '?'), h('span', { class: 'u-t' }, h('b', {}, 'Pick your reg'), h('small', {}, 'Tap to see the list'))];
+export function askBus(app, title, done, again = true) { // done is called once there is an answer
+  const u = again && app.unit, end = () => { close(); done(); }, close = sheet(title, h('div', { class: 'askbus' }, u ? [h('p', { class: 'lab' }, 'Same as last time?'), h('button', { type: 'button', class: 'mybus same', onclick: () => take(app, u, end) }, row(u, icon('next', 26))), h('p', { class: 'lab' }, 'Or a different one')] : null, drop(app, blank(), end)));
+}
+// picked today? A bus left over from yesterday does not count.
+export const picked = app => { if (!fleetOf(app.ds).length) return true; const u = prefs.get('unit'); return !!u && Date.now() - u.at < 9 * 3600e3 && (!u.n || !!app.unit); };
+export function busCard(app, done) { // what goes under "Your bus"
+  if (!fleetOf(app.ds).length) return busPick(app.bus, b => { app.bus = b; done(); }); const u = app.unit;
+  return [drop(app, u ? row(u) : prefs.get('unit') ? [h('span', { class: 'fleetno white' }, '?'), h('span', { class: 'u-t' }, h('b', {}, app.bus.name), h('small', {}, `Not on the list, ${high(app.bus)} high`))] : blank(), done)];
+}
 // the office can put its own figures in, off the plate in the cab
 const MADE = JSON.parse(JSON.stringify(BUSES)); let last = null;
 export function sizes(ds) { const o = ds && ds.settings && ds.settings.buses || {}, k = JSON.stringify(o); if (k === last) return; last = k; BUSES.forEach((b, i) => Object.assign(b, MADE[i], o[b.id] || {})); }
+// the office may have changed what a number is, so look it up again
+export function sync(app) { sizes(app.ds); const k = prefs.get('unit'); app.unit = k && k.n ? unitOf(app.ds, k.n) : null; if (app.unit) app.bus = busOf(app.unit.b); }
 export const made = id => MADE.find(b => b.id === id);
