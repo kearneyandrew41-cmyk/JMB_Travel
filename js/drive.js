@@ -49,12 +49,14 @@ export async function nameTurns(run, getTile) {
   }
 }
 
+// Inside a bus station the stance can change and buses go round it all sorts of ways, so nobody is off route in there. Buchanan is twice the size of the rest
+const STATION = /\bbus (station|stance)s?\b|town centre stances/i, stations = run => run.stops.filter(s => STATION.test(s.n)).map(s => ({ s: s.s, p: s.p, r: /buchanan/i.test(s.n) ? 180 : 90, first: s.i === 0, last: s.i === run.stops.length - 1 }));
 export class Drive {
   constructor({ run, trip = null, hazards = [], cams = [], bus, practice = false, from = 0 }) {
     Object.assign(this, { run, line: run.line, trip, bus, practice });
     this.all = hazards; this.haz = onRoute(run, hazards).map(h => ({ ...h, level: check(h, bus) })); this.eyes = cams; this.cams = onRoute(run, cams, 32);
     this.s = from; this.v = 0; this.on = practice; this.joined = practice; this.miss = 0; this.seen = 0; this.jump = 0;
-    this.fix = null; this.pos = this.line.at(from); this.brg = this.line.heading(from); this.rate = 1; this.paused = false;
+    this.yards = stations(run); this.still = 0; this.fix = null; this.pos = this.line.at(from); this.brg = this.line.heading(from); this.rate = 1; this.paused = false;
     this.clock = trip ? trip.start * 60 : null; this.finished = false; this.way = null; this.reverse = false;
     if (practice) this.plan = this.speeds();
   }
@@ -105,9 +107,11 @@ export class Drive {
       if (h.d <= tol && agree(h)) { this.jump = this.lastJump != null && Math.abs(h.s - this.lastJump) < 60 + v * dt * 3 ? this.jump + 1 : 1; this.lastJump = h.s; if (!this.joined || this.jump >= 3) { hit = h; this.s = h.s; this.jump = 0; } }
     }
     if (hit) { this.sf = hit.s; if (!this.on) { this.on = true; if (Math.abs(this.s - hit.s) > 25) this.s = hit.s; } this.joined = true; this.miss = 0; if (hit.s > this.seen) this.seen = hit.s; }
-    else { this.miss++; if (this.miss >= 3 || !this.joined) this.on = false; }
+    const at = this.yards.find(y => dist(y.p, f.p) < y.r && (this.joined ? Math.abs(y.s - this.sf) < y.r * 1.5 : y.first)); this.still = v < 1 ? this.still + 1 : 0;
+    if (!hit && at) { if (!this.joined) { this.joined = true; this.sf = this.s = at.s; } this.on = true; this.miss = 0; }
+    else if (!hit) { this.miss++; if (this.miss >= 3 || !this.joined) this.on = false; }
     if (this.on) this.way = null; else if (this.way) { const w = this.way, q = w.line.nearest(f.p, Math.max(0, w.s - 40), w.s + 140 + v * dt * 2.4, mv ? head : null); if (q.d <= tol + 6 && (!mv || Math.abs(turn(w.line.heading(q.s), head)) < 75 || q.d < 12)) { w.s = q.s; w.miss = 0; } else if (++w.miss >= 4) this.way = null; } // left the way back as well: look for another
-    if (this.on && this.line.len - this.sf < 30 && v < 2.5 && this.seen > this.line.len * .5) this.finished = true; else if (this.line.len - (this.sf || 0) > 80) this.finished = false;
+    const end = this.line.len - (this.sf || 0), home = at && at.last; if (this.on && v < 2.5 && this.seen > this.line.len * .5 && (end < 30 || home && this.still > 8 && end < at.r * 1.35)) this.finished = true; else if (end > 80 && !home) this.finished = false; // parked on another stance is finished too
   }
   setWay(w) { if (!this.on) this.way = { ...w, s: 0, miss: 0 }; }
   // ---- every screen refresh
