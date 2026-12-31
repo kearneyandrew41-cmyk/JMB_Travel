@@ -87,9 +87,14 @@ export function patchLine(ds, v) {
 // ---- diversions: one entry in the book says which roads to use instead, and between which days. Every version of the routes it names
 // that runs along the closed stretch, in that direction, gets its own diverted copy. Nothing is lost when it ends.
 export const strip = ds => { for (const r of ds.routes) for (const d of r.dirs) if (d.vars.some(v => v.auto)) d.vars = d.vars.filter(v => !v.auto); return ds; };
+// Where a diversion leaves a line and joins it again. A route can pass the same place twice, so try every pass and take the one that fits best
+export function meets(l, way, was) {
+  const P = way.at(0), L = way.at(way.len), head = way.heading(0, 0, 18); if (l.nearest(P).d > 18) return null; let best = null;
+  for (let s = 0; s < l.len; s += 150) { const a = l.nearest(P, s, Math.min(l.len, s + 150), head); if (a.d > 18 || Math.abs(turn(l.heading(a.s, 12, 8), head)) > 50) continue; const b = l.nearest(L, a.s + 5, a.s + was * 1.4 + 300), cut = b.s - a.s; if (b.d > 18 || Math.abs(cut - was) > Math.max(150, was * .35)) continue; const c = a.d + b.d + Math.abs(cut - was); if (!best || c < best.c) best = { a, b, cut, c }; }
+  return best;
+}
 export function bend(v, p) {
-  if (!v.line || v.div) return null; const l = new Line(decode(v.line)), way = new Line(p.path), L = p.path[p.path.length - 1], a = l.nearest(p.path[0], 0, Infinity, way.heading(0, 0, 18)); if (a.d > 18 || Math.abs(turn(l.heading(a.s, 12, 8), way.heading(0, 0, 18))) > 50) return null;
-  const b = l.nearest(L, a.s + 5, a.s + p.was * 1.4 + 300), cut = b.s - a.s; if (b.d > 18 || Math.abs(cut - p.was) > Math.max(150, p.was * .35)) return null;
+  if (!v.line || v.div) return null; const l = new Line(decode(v.line)), way = new Line(p.path), at = meets(l, way, p.was); if (!at) return null; const { a, b, cut } = at;
   const raw = [...l.slice(0, a.s).slice(0, -1), ...p.path, ...l.slice(b.s, l.len).slice(1)].filter((q, i, z) => !i || dist(q, z[i - 1]) > .4), line = encode(raw), n = new Line(decode(line)), add = way.len - cut, stops = [], missed = [];
   for (const s of v.stops || []) { if (s[3] <= a.s + 5) { stops.push(s.slice()); continue; } if (s[3] >= b.s - 5) { const c = s.slice(); c[3] = Math.min(Math.round(s[3] + add), Math.round(n.len)); stops.push(c); continue; } const q = way.nearest([s[1], s[2]]); if (q.d < 14) stops.push([s[0], s[1], s[2], Math.round(a.s + q.s), s[4]]); else missed.push(s[0]); }
   for (const s of p.add || []) stops.push([s[0], s[1], s[2], Math.round(a.s + way.nearest([s[1], s[2]]).s), '']); stops.sort((x, y) => x[3] - y[3]); if (stops.length < 2) return null;
