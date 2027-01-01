@@ -209,7 +209,7 @@ export async function pullLimits(T, box) {
 export function merge(old, neu, today = new Date()) {
   const mine = r => r.mine || r.dirs.some(d => d.vars.some(v => v.mine || v.div)), t = iso(today), calOf = i => { const c = (old.cals || [])[i] || { m: 127 }, k = neu.cals.findIndex(x => !x.on && x.m === c.m && (x.sch || 0) === (c.sch || 0)); if (k >= 0) return k; neu.cals.push({ m: c.m, ...(c.sch ? { sch: c.sch } : {}) }); return neu.cals.length - 1; }, bring = v => ({ ...v, trips: (v.trips || []).map(x => [x[0], x[1], calOf(x[2])]) });
   const out = neu.routes.map(r => {
-    const o = old.routes.find(x => x.num === r.num); if (!o) return r; if (o.hidden) r.hidden = true; if (o.from) r.from = o.from; if (o.to) r.to = o.to;
+    const o = old.routes.find(x => x.num === r.num); if (!o) return r; if (o.hidden) r.hidden = true; if (o.from) r.from = o.from; if (o.to) r.to = o.to; if (o.hist) r.hist = true;
     if (o.due && o.due > t && !(r.next && Math.abs(new Date(r.next) - new Date(o.due)) < 4 * 864e5)) r.due = o.due; if (!mine(o)) return r;
     for (const od of o.dirs) {
       const nd = r.dirs.find(d => d.to === od.to) || r.dirs.find(d => d.id === od.id); if (!nd) { const keep = od.vars.filter(v => v.mine); if (keep.length) r.dirs.push({ ...od, vars: keep.map(bring) }); continue; }
@@ -220,7 +220,7 @@ export function merge(old, neu, today = new Date()) {
       }
     } return r;
   });
-  for (const o of old.routes) if (mine(o) && !out.some(r => r.num === o.num)) out.push({ ...o, dirs: o.dirs.map(d => ({ ...d, vars: d.vars.map(bring) })) });
+  for (const o of old.routes) if ((mine(o) || o.hist) && !out.some(r => r.num === o.num)) out.push({ ...o, dirs: o.dirs.map(d => ({ ...d, vars: d.vars.map(bring) })) });
   return { ...old, routes: out, cals: neu.cals, from: neu.from };
 }
 export async function build(T, old, area) {

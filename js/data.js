@@ -38,10 +38,12 @@ export function versionsOn(dir, date) {
 // the next typed timetable to start after this date, within so many days
 export function nextTimes(r, date, within = 21) { const t = iso(date), end = iso(new Date(date.getFullYear(), date.getMonth(), date.getDate() + within, 12)), l = r.dirs.flatMap(d => d.vars.filter(v => v.own && v.from > t && v.from <= end).map(v => v.from)).concat(r.next && r.next > t && r.next <= end ? [r.next] : []); return l.sort()[0] || null; }
 // where a route is in its life: 'soon' before its first day, 'gone' after its last
+export const historic = r => !!(r.old || r.hist);
+export const past = (r, t = iso(new Date())) => !!r.old || !!(r.hist && r.to && r.to < t); // `hist` sits under Historic but keeps its times and Start button until its last day; `old` has neither
 export const stage = (r, t) => r.to && r.to < t ? 'gone' : r.from && r.from > t ? 'soon' : 'on';
 // every journey in this direction on this date, in time order
 export function journeys(ds, dir, date, r = null) {
-  const out = []; if (r && stage(r, iso(date)) !== 'on') return out;
+  const out = []; if (r && (stage(r, iso(date)) !== 'on' || past(r, iso(date)))) return out;
   for (const v of versionsOn(dir, date)) for (const t of v.trips || []) if (runsOn(ds, t, date)) { const dv = activeDiversion(dir, v, date), use = dv || v, own = v.prof && v.prof[Math.min(t[1], v.prof.length - 1)], prof = dv && own ? onDiversion(v, dv, own) : own; out.push({ start: t[0], end: prof ? t[0] + prof[prof.length - 1] : null, v: use, base: v, prof, own, t }); }
   return out.sort((a, b) => a.start - b.start || (b.v.stops || []).length - (a.v.stops || []).length);
 }
@@ -138,7 +140,7 @@ function adoptLines(ds, pub) {
   const known = checkedLines(pub); let n = 0; if (pub.patches) ds.patches = pub.patches; if (pub.names) { ds.names = pub.names; n += rename(ds); } for (const r of ds.routes) for (const d of r.dirs) for (const v of d.vars) if (patchLine(ds, v)) n++; if (!known.whole.size && !known.legs.size) return n;
   const cal = i => { const c = (pub.cals || [])[i] || { m: 127 }; let k = ds.cals.findIndex(x => !x.on && !c.on && x.m === c.m && (x.sch || 0) === (c.sch || 0)); if (k < 0) { ds.cals.push({ m: c.m, ...(c.sch ? { sch: c.sch } : {}) }); k = ds.cals.length - 1; } return k; }, bring = v => ({ ...v, trips: (v.trips || []).map(t => [t[0], t[1], cal(t[2])]) }), own = v => v.mine || v.own || v.div;
   for (const p of pub.routes) {
-    const r = ds.routes.find(x => x.num === p.num), dirs = () => p.dirs.map(d => ({ ...d, vars: d.vars.map(bring) })); if (r && p.to && !r.to) { r.to = p.to; n++; } if (!p.dirs.some(d => d.vars.some(v => v.fix))) continue;
+    const r = ds.routes.find(x => x.num === p.num), dirs = () => p.dirs.map(d => ({ ...d, vars: d.vars.map(bring) })); if (r && p.to && !r.to) { r.to = p.to; n++; } if (r && p.hist && !r.hist) { r.hist = true; n++; } if (!p.dirs.some(d => d.vars.some(v => v.fix))) continue;
     if (!r) { ds.routes.push({ ...p, dirs: dirs() }); n++; continue; } if (!r.dirs.length) { r.dirs = dirs(); if (p.sample) r.sample = p.sample; n++; continue; }
     if (p.src === 'admin' && r.src === 'admin' && p.rev && (r.rev || '') < p.rev && !r.dirs.some(d => d.vars.some(own))) { const i = ds.routes.indexOf(r); ds.routes[i] = { ...p, dirs: dirs(), ...(r.hidden ? { hidden: true } : {}) }; n++; continue; }
     if (p.src === 'admin') { for (const d of p.dirs) for (const v of d.vars) { const rd = r.dirs.find(x => x.id === d.id), i = rd ? rd.vars.findIndex(x => x.id === v.id) : -1; if (v.fix && i >= 0 && !own(rd.vars[i]) && (rd.vars[i].fix || '') < v.fix) { rd.vars[i] = bring(v); n++; } } continue; }

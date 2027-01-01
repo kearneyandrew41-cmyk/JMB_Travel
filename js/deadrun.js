@@ -18,7 +18,7 @@ const pk = x => x.id || `${x.p[0].toFixed(4)},${x.p[1].toFixed(4)}`, key = (a, b
 export const depots = () => (app.ds.settings.depots || []).map(d => ({ id: 'depot:' + d.id, n: d.n, p: d.p, kind: 'depot' }));
 const { startOf, endOf } = B;
 function ends(which) { // the first or last stop of every way of every route
-  const t = B.iso(new Date()), out = []; for (const r of B.sortRoutes(app.ds.routes)) if (!r.hidden && !r.old && B.stage(r, t) !== 'gone') for (const d of r.dirs) { const v = B.usual(d); if (v && v.line) out.push({ ...(which === 'start' ? startOf(v) : endOf(v)), num: r.num, dir: d.id, to: d.to }); } return out;
+  const t = B.iso(new Date()), out = []; for (const r of B.sortRoutes(app.ds.routes)) if (!r.hidden && !B.past(r) && B.stage(r, t) !== 'gone') for (const d of r.dirs) { const v = B.usual(d); if (v && v.line) out.push({ ...(which === 'start' ? startOf(v) : endOf(v)), num: r.num, dir: d.id, to: d.to }); } return out;
 }
 // a stored or fetched run, checked again against the bridges as they are known today
 function pack(w) { const slim = new Line(simplify(w.line.pts, 1.5)), k = slim.len / (w.line.len || 1); return { l: encode(slim.pts), m: w.turns.map(t => [Math.round(t.s * k), t.k, t.name, t.n || 0]), s: Math.round(w.secs || 0) }; }
