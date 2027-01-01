@@ -18,11 +18,12 @@ export const KIND = { h: 'Low bridge', w: 'Narrow road', g: 'Weight limit', c: '
 export const camKind = c => ({ van: 'Camera van spot', avg: 'Average speed cameras' })[c.k] || 'Speed camera';
 
 // Can this bus get through? 'no' = over the limit, 'tight' = inside the margin, 'ok' = clear, 'na' = lorries only
+// `been`: the height of the tallest bus JMB has had through it, whatever the map says. That bus still gets told it is tight
 export function check(hz, bus) {
   if (hz.t === 'c') return 'ok';
   if (hz.t === 'g') return hz.hgv || hz.soft ? 'na' : bus.t > hz.v ? 'no' : bus.t > hz.v - 0.5 ? 'tight' : 'ok';
   const need = hz.t === 'h' ? bus.h : bus.w, gap = hz.v - need;
-  return gap <= 0 ? 'no' : gap < (hz.t === 'h' ? 0.15 : 0.1) ? 'tight' : 'ok';
+  return gap <= 0 ? (hz.been >= need ? 'tight' : 'no') : gap < (hz.t === 'h' ? 0.15 : 0.1) ? 'tight' : 'ok';
 }
 export function label(hz) {
   if (hz.t === 'c') return hz.v ? `${hz.v} mph` : 'Limit not known';
