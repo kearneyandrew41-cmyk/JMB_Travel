@@ -204,3 +204,5 @@ textarea.paste{width:100%;border:2.500px solid var(--rule);border-radius:12px;pa
 .btn.quiet{background:none;border-color:transparent;color:var(--mute);text-decoration:underline;text-underline-offset:4px}a.btn{text-decoration:none}.appicon{border-radius:22px;display:block}.ok{display:flex;gap:10px;align-items:center;font-weight:700;color:var(--forest)}[data-light=night] .ok{color:#7ddc92}.inst .btn{width:100%}
 @media(max-width:359px){.shots li{grid-template-columns:1fr;gap:10px}.pic{min-height:58px}}
 .waiting{padding:22px 18px 6px;font-size:1.05rem;color:var(--mute)}
+.waiting.historic{padding:34px 18px 10px;font:italic 900 2.1rem/1.1 var(--show);color:var(--ink)}
+.ended{position:relative;flex:none;display:inline-grid}.ended i,.note.past i{display:grid;place-items:center;border-radius:50%;background:#c40d1c;color:#fff}.ended i{position:absolute;right:-7px;top:-11px;width:26px;height:26px;border:2.5px solid var(--bg)}.ended i .ic,.note.past i .ic{color:#fff}.note.past i{float:left;width:30px;height:30px;margin:2px 11px 4px 0}
