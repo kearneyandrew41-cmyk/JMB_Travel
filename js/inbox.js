@@ -4,7 +4,7 @@ import { app, go, render, iOS, PREVIEW } from './main.js';
 import { prefs, kv } from './store.js';
 import * as Hud from './hud.js';
 
-const BOX = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'http://127.0.0.1:8131' : '';
+const BOX = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'http://127.0.0.1:8131' : 'https://jmb-letterbox.jmb-driver.workers.dev';
 export const ready = !!BOX && !PREVIEW;
 const Name = s => { const n = s.trim().replace(/\s+/g, ' '); return n ? n[0].toUpperCase() + n.slice(1) : ''; }, rand = n => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 async function call(method, path, body, key) { // gives the answer, or throws with .status (0 is no internet)
